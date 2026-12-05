@@ -228,7 +228,10 @@ export function hideStartEngine() {
   if (btn) { btn.hidden = true; btn.disabled = false; }
 }
 
+let pressingStart = false;
+
 async function pressStart(btn) {
+  pressingStart = true;
   btn.disabled = true;
   btn.textContent = "Starting the voice engine…";
   try {
@@ -238,6 +241,7 @@ async function pressStart(btn) {
     const body = await res.json().catch(() => ({}));
     if (!res.ok || body.ok === false) throw new Error(body.detail || `HTTP ${res.status}`);
   } catch (err) {
+    pressingStart = false;
     btn.disabled = false;
     btn.textContent = "Start the voice engine";
     console.warn("[rodd] the engine could not be started:", err && err.message ? err.message : err);
@@ -248,6 +252,7 @@ async function pressStart(btn) {
     await new Promise((r) => setTimeout(r, 2000));
     const desk = await deskNow();
     if (desk.engine_up) {
+      pressingStart = false;
       hideStartEngine();
       const restart = btn._roddRestart;
       if (typeof restart === "function") { try { await restart(); } catch { /* the window says why */ } }
@@ -255,21 +260,31 @@ async function pressStart(btn) {
     }
     btn.textContent = `Starting the voice engine… ${Math.round((Date.now() - began) / 1000)} s`;
   }
+  pressingStart = false;
   btn.disabled = false;
   btn.textContent = "The engine did not answer — try again";
 }
 
-// opening the window on a lowered engine: offer the button before the orb is pressed and fails.
-// It is offered even while /desk says "starting": a start that hung is exactly the case the
-// button exists for, and a second press on a healthy start only says so and waits.
+// the window keeps the button honest: offered when /desk says the engine is down (a lowered engine is
+// normal — the idle watcher stops it after five quiet minutes), withdrawn when it answers again.
+// Offered even while /desk says "starting": a start that hung is exactly the case the button exists
+// for, and a second press on a healthy start only says so and waits.
+function refreshStartButton() {
+  if (pressingStart || document.hidden) return;
+  deskNow().then((desk) => {
+    if (pressingStart) return;
+    if (desk.engine_up === false) showStartEngine();
+    else hideStartEngine();
+  }).catch(() => { /* the toolbox being away is not a reason to draw a dead button */ });
+}
+
 if (typeof document !== "undefined") {
-  const offerStartIfDown = () => {
-    deskNow().then((desk) => {
-      if (desk.engine_up === false) showStartEngine();
-    }).catch(() => { /* the toolbox being away is not a reason to draw a dead button */ });
+  const begin = () => {
+    refreshStartButton();
+    setInterval(refreshStartButton, 15000);
   };
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", offerStartIfDown, { once: true });
-  else offerStartIfDown();
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", begin, { once: true });
+  else begin();
 }
 
 /** POST one loss record to the toolbox */
