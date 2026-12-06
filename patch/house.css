@@ -25,3 +25,24 @@ html.rodd-text-only #cam-pip { display: none !important; }
    48 characters, so "Speak with the house — its own ear, its own head, its own voice." always broke in two. A narrow
    window still wraps it. */
 .brand .ident .ident-blurb { max-width: none; }   /* more specific than the vendor rule, which loads after this file */
+
+/* ── the engine's start button (2026-12-05) ────────────────────────────────────
+   A stopped engine is normal — the idle watcher lowers it after five quiet minutes —
+   but the orb can only connect to one already answering. This is the one action that
+   raises it, beside the caption, shown only when /desk says the engine is down. */
+.rodd-engine-btn {
+  display: block;
+  margin: .55rem auto 0;
+  padding: .42rem .95rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--bg-elev);
+  color: var(--text);
+  font: inherit;
+  font-size: .82rem;
+  letter-spacing: .01em;
+  cursor: pointer;
+}
+.rodd-engine-btn:hover { border-color: var(--accent); color: var(--accent); }
+.rodd-engine-btn:disabled { opacity: .68; cursor: default; }
+.rodd-engine-btn[hidden] { display: none; }

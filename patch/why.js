@@ -70,7 +70,7 @@ export function explain(err, desk = {}) {
   if (desk.engine_up === false) {
     return { cause: "engine-down",
       sentence: "The voice engine is not running, so there is nothing to talk to.",
-      action: "Start it: apps/rodd/start.sh (or ask the helm to raise it)." };
+      action: "Press Start the voice engine." };
   }
   if (/transport|socket|event|disconnected|network|failed to fetch/i.test(raw)) {
     return { cause: "line-dropped",
@@ -182,7 +182,112 @@ export async function recover(o) {
     try { await o.post({ id: lostD.toISOString().slice(0, 19), what, cause: o.why.cause, lost_at: lostAt,
                           reopened_at: reopenedAt, attempts: tries, said }); } catch { /* the record is best-effort; the log line above stands */ }
   }
+  // a stopped engine cannot be raised by the orb (2026-12-05): offer the one action that can
+  if (!reopenedAt && (o.why.cause === "engine-down" || o.why.cause === "engine-starting")) {
+    (o.offerStart || showStartEngine)(o.restart);
+  }
   return reopenedAt !== null;
+}
+
+// ── the button that starts a stopped engine ───────────────────────────────────
+// A stopped engine is a NORMAL state — the idle watcher lowers it after five quiet minutes — but
+// the orb can only connect to one that is already answering, so the window used to end in words
+// with no hand to act on them. One press hands the toolbox the same launch the helm uses
+// (`voice-door.sh host --now`); the toolbox answers at once and this polls /desk until the engine
+// is up, then re-opens the session. The button is added beside the caption, hidden until needed.
+const START_BTN_ID = "rodd-start-engine";
+const START_BTN_WAIT_MS = 180000;
+
+function startButton() {
+  if (typeof document === "undefined") return null;   // no page (a test, a worker): nothing to show
+  let btn = document.getElementById(START_BTN_ID);
+  if (btn) return btn;
+  btn = document.createElement("button");
+  btn.id = START_BTN_ID;
+  btn.type = "button";
+  btn.className = "rodd-engine-btn";
+  btn.textContent = "Start the voice engine";
+  btn.hidden = true;
+  btn.addEventListener("click", () => pressStart(btn));
+  const anchor = document.getElementById("circle-caption");
+  if (anchor && anchor.parentNode) anchor.insertAdjacentElement("afterend", btn);
+  else (document.querySelector("main") || document.body).appendChild(btn);
+  return btn;
+}
+
+/** show the engine's start button; `restart` re-opens the session once it answers */
+export function showStartEngine(restart) {
+  const btn = startButton();
+  if (!btn) return;
+  if (typeof restart === "function") btn._roddRestart = restart;
+  btn.hidden = false;
+  btn.disabled = false;
+  btn.textContent = "Start the voice engine";
+}
+
+export function hideStartEngine() {
+  if (typeof document === "undefined") return;
+  const btn = document.getElementById(START_BTN_ID);
+  if (btn) { btn.hidden = true; btn.disabled = false; }
+}
+
+let pressingStart = false;
+
+async function pressStart(btn) {
+  pressingStart = true;
+  btn.disabled = true;
+  btn.textContent = "Starting the voice engine…";
+  try {
+    const res = await fetch(`${TOOLBOX}/engine`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "start" }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || body.ok === false) throw new Error(body.detail || `HTTP ${res.status}`);
+  } catch (err) {
+    pressingStart = false;
+    btn.disabled = false;
+    btn.textContent = "Start the voice engine";
+    console.warn("[rodd] the engine could not be started:", err && err.message ? err.message : err);
+    return;
+  }
+  const began = Date.now();
+  while (Date.now() - began < START_BTN_WAIT_MS) {
+    await new Promise((r) => setTimeout(r, 2000));
+    const desk = await deskNow();
+    if (desk.engine_up) {
+      pressingStart = false;
+      hideStartEngine();
+      const restart = btn._roddRestart;
+      if (typeof restart === "function") { try { await restart(); } catch { /* the window says why */ } }
+      return;
+    }
+    btn.textContent = `Starting the voice engine… ${Math.round((Date.now() - began) / 1000)} s`;
+  }
+  pressingStart = false;
+  btn.disabled = false;
+  btn.textContent = "The engine did not answer — try again";
+}
+
+// the window keeps the button honest: offered when /desk says the engine is down (a lowered engine is
+// normal — the idle watcher stops it after five quiet minutes), withdrawn when it answers again.
+// Offered even while /desk says "starting": a start that hung is exactly the case the button exists
+// for, and a second press on a healthy start only says so and waits.
+function refreshStartButton() {
+  if (pressingStart || document.hidden) return;
+  deskNow().then((desk) => {
+    if (pressingStart) return;
+    if (desk.engine_up === false) showStartEngine();
+    else hideStartEngine();
+  }).catch(() => { /* the toolbox being away is not a reason to draw a dead button */ });
+}
+
+if (typeof document !== "undefined") {
+  const begin = () => {
+    refreshStartButton();
+    setInterval(refreshStartButton, 15000);
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", begin, { once: true });
+  else begin();
 }
 
 /** POST one loss record to the toolbox */
