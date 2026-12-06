@@ -184,7 +184,7 @@ export async function recover(o) {
   }
   // a stopped engine cannot be raised by the orb (2026-12-05): offer the one action that can
   if (!reopenedAt && (o.why.cause === "engine-down" || o.why.cause === "engine-starting")) {
-    showStartEngine(o.restart);
+    (o.offerStart || showStartEngine)(o.restart);
   }
   return reopenedAt !== null;
 }
@@ -199,6 +199,7 @@ const START_BTN_ID = "rodd-start-engine";
 const START_BTN_WAIT_MS = 180000;
 
 function startButton() {
+  if (typeof document === "undefined") return null;   // no page (a test, a worker): nothing to show
   let btn = document.getElementById(START_BTN_ID);
   if (btn) return btn;
   btn = document.createElement("button");
@@ -217,6 +218,7 @@ function startButton() {
 /** show the engine's start button; `restart` re-opens the session once it answers */
 export function showStartEngine(restart) {
   const btn = startButton();
+  if (!btn) return;
   if (typeof restart === "function") btn._roddRestart = restart;
   btn.hidden = false;
   btn.disabled = false;
@@ -224,6 +226,7 @@ export function showStartEngine(restart) {
 }
 
 export function hideStartEngine() {
+  if (typeof document === "undefined") return;
   const btn = document.getElementById(START_BTN_ID);
   if (btn) { btn.hidden = true; btn.disabled = false; }
 }

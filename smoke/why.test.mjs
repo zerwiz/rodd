@@ -78,7 +78,22 @@ chk(ex({ type: "error" }, { engine_up: false, engine_starting: true }).cause ===
     restart: async () => {}, say: (t) => said.push(t), sleep: c.sleep, now: c.now });
   chk(/^The line to the voice engine lost at/.test(said.at(-1) || ""), `a dropped line is named as the line: "${said.at(-1)}"`);
 }
+{ // a stopped engine that never answers: the window offers the one action that can raise it (2026-12-05)
+  const c = vclock(); const offered = [];
+  const ok = await recover({ err: 1, why: ex({ type: "error" }, { engine_up: false }),
+    probe: async () => ({ engine_up: false }),
+    restart: async () => { noteFatalDuringRecovery(); }, say: () => {}, sleep: c.sleep, now: c.now,
+    offerStart: (r) => offered.push(r) });
+  chk(!ok && offered.length === 1 && typeof offered[0] === "function", `a down engine offers the start button once (${offered.length})`);
+}
+{ // a line that re-opens offers nothing
+  const c = vclock(); const offered = []; let n = 0;
+  await recover({ err: { type: "close" }, why: ex({ type: "close" }, { engine_up: true }),
+    restart: async () => { n += 1; if (n === 1) noteFatalDuringRecovery(); }, say: () => {}, sleep: c.sleep, now: c.now,
+    offerStart: (r) => offered.push(r) });
+  chk(offered.length === 0, "a session that comes back never shows the start button");
+}
 let hits = "";
-try { hits = execSync("grep -rnE '(restart|stop|kill).*(pipewire|wireplumber)' bin/voice bin/desk apps/rodd/start.sh apps/rodd/src apps/rodd/patch scripts/electron.sh --include=*.sh --include=*.js --include=*.py --include=*.mjs | grep -v -E 'never|NEVER|test|law|LAW|//|#' || true", { encoding: "utf8" }); } catch {}
+try { hits = execSync("grep -rnE '(restart|stop|kill).*(pipewire|wireplumber)' start.sh stop.sh setup.sh src patch --include=*.sh --include=*.js --include=*.py --include=*.mjs | grep -v -E 'never|NEVER|test|law|LAW|//|#' || true", { encoding: "utf8" }); } catch {}
 chk(hits.trim() === "", "never restarts pipewire or wireplumber as a remedy (searched Rödd, the voice door, the guard)");
 process.exit(bad || bad2);

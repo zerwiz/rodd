@@ -49,6 +49,7 @@ const fakeElectron = {
     setName: () => {},
     whenReady: () => Promise.resolve(),
     getPath: () => os.tmpdir(),
+    setName() {},   // main.js names the app before it is ready (the stand-in had fallen behind)
     on() {},
     quit() {},
     exit: (code) => exits.push(code),

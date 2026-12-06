@@ -580,6 +580,19 @@ def patch_main() -> None:
                       "client.updateSession({ voice: settings.voice, instructions: withNow(settings.instructions) });", 1)
     s = s.replace('role === "user" ? "You" : "Assistant"', 'role === "user" ? "Allfather" : "Nanna"')
     s = s.replace("camera_snapshot: raw.camera_snapshot ?? true", "camera_snapshot: raw.camera_snapshot ?? true")
+    # 2026-12-06: one window holds ONE session. Measured 2026-12-05: one window held two realtime sockets to the
+    # engine (two pipelines answered the same words, and mute silenced only one of two microphones). The recovery
+    # path calls doStart() without a teardown, and client.close() does not stop the microphone tracks — only
+    # teardown() does. So a start first tears down any live session, and the assignment closes a client that a
+    # second, racing start left behind.
+    if "rodd: one session" not in s:
+        s = s.replace("async function doStart(audioContext = null) {\n",
+                      "async function doStart(audioContext = null) {\n"
+                      "  // rodd: one session — a start first ends any session still open in this window\n"
+                      "  if (client) { try { await teardown(); } catch (err) { console.warn(\"[rodd] teardown before start:\", err); } }\n", 1)
+        s = s.replace("  client = c;\n",
+                      "  if (client && client !== c) { const stray = client; client = null; void stray.close().catch(() => {}); }\n"
+                      "  client = c;\n", 1)
     p.write_text(s)
 
 
