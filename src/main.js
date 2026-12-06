@@ -188,7 +188,8 @@ function restartHost(url) {
     }
     if (!host) return resolve('no host known');
     execFile('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=6', host,
-      'cd ~/ymir && ./bin/voice/voice-door.sh host --now'], { timeout: 240000 }, (err) => resolve(err ? String(err.message) : 'restarted'));
+      // the pin, never the source tree (2026-12-06): a checkout on another branch raised the old ear
+      'd=${YMIR_RUNTIME_DIR:-$HOME/ymir-runtime}; [ -f $d/bin/voice/voice-door.sh ] || d=$HOME/ymir; cd $d && ./bin/voice/voice-door.sh host --now'], { timeout: 240000 }, (err) => resolve(err ? String(err.message) : 'restarted'));
   });
 }
 
