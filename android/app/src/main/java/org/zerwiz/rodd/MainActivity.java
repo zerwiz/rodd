@@ -16,6 +16,7 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -77,12 +78,23 @@ public class MainActivity extends Activity {
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setWebViewClient(new Page());
         web.setWebChromeClient(new Chrome());
+        // The page's settings show "Get the Android app"; inside the app it shows this app's own version
+        // beside the newest build, so a newer one is plain to see (plan 420). The version is all it gives.
+        web.addJavascriptInterface(new Bridge(), "RoddAndroid");
+        // A download (the app's own .apk from the settings) belongs to the phone's browser, which can
+        // hand it to the installer; this window cannot.
+        web.setDownloadListener((url, agent, disposition, type, length) -> handToSystem(Uri.parse(url)));
         if (BuildConfig.DEBUG) {
             // Only in a debug build, and only so the window can be inspected while it is proved.
             WebView.setWebContentsDebuggingEnabled(true);
         }
 
         note.setOnClickListener(v -> load());
+
+        if (state == null && !Prefs.setupSeen(this)) {
+            // The first open after install: the phone powers want two switches, and only he can turn them on.
+            startActivity(new Intent(this, SetupActivity.class));
+        }
 
         if (state != null && web.restoreState(state) != null) {
             // The window was recreated, not opened: leave it where the person had it.
@@ -131,6 +143,9 @@ public class MainActivity extends Activity {
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri uri = request.getUrl();
             String scheme = uri.getScheme() == null ? "" : uri.getScheme();
+            if (uri.getPath() != null && uri.getPath().endsWith(".apk")) {
+                return handToSystem(uri);   // the app's own build: the browser downloads, the installer installs
+            }
             if (scheme.equals("http") || scheme.equals("https")) {
                 // Every host on the way — the hall, the identity provider, the page itself — stays
                 // in this window, because that is how one sign-in is carried.
@@ -246,6 +261,10 @@ public class MainActivity extends Activity {
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         int id = item.getItemId();
+        if (id == R.id.action_powers) {
+            startActivity(new Intent(this, SetupActivity.class));
+            return true;
+        }
         if (id == R.id.action_reload) {
             load();
             return true;
@@ -265,8 +284,9 @@ public class MainActivity extends Activity {
             new AlertDialog.Builder(this)
                 .setTitle(R.string.app_name)
                 .setMessage("Rödd " + BuildConfig.VERSION_NAME + ", the voice window on this phone.\n\n"
-                          + "It opens " + BuildConfig.RODD_URL + " and adds one thing a page "
-                          + "cannot have: permission to use the microphone.\n\n"
+                          + "It opens " + BuildConfig.RODD_URL + " and adds what a page cannot "
+                          + "have: the microphone, and a microphone beside every text field on the "
+                          + "phone (Phone powers, in this menu).\n\n"
                           + "It stores nothing of its own, and keeps no copy of your voice, your "
                           + "screen or your conversations.")
                 .setPositiveButton("Close", null)
@@ -313,6 +333,14 @@ public class MainActivity extends Activity {
             web = null;
         }
         super.onDestroy();
+    }
+
+    /** What the page may ask the app: its version, and nothing else. */
+    private static final class Bridge {
+        @JavascriptInterface
+        public String version() {
+            return BuildConfig.VERSION_NAME;
+        }
     }
 
     // ---- small hands -----------------------------------------------------------------------

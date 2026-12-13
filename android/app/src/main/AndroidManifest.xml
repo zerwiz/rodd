@@ -2,10 +2,13 @@
 <!--
   The Rödd phone shell. One activity, one WebView.
 
-  Permissions are the ones phase 1 uses and nothing more: the network, the microphone (his voice
-  to Rödd is the whole point of the app), audio settings for the route the speaker takes, and the
-  network state so an offline window can say so instead of spinning. Phases 2-4 add their own
-  components beside this one; they are not declared before they exist.
+  Permissions are the ones the built phases use and nothing more: the network, the microphone (his
+  voice to Rödd is the whole point of the app), audio settings for the route the speaker takes, and
+  the network state so an offline window can say so instead of spinning.
+
+  Phase 2 (the microphone on every text field) adds "display over other apps" for the bubble, and a
+  foreground service of type microphone, held only while the bubble listens. The accessibility
+  service is not a permission: he turns it on himself, in Settings.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -13,8 +16,18 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <uses-feature android:name="android.hardware.microphone" android:required="true" />
+
+    <!-- Android 11+ hides other apps' services unless asked for by name: the phone's speech recogniser. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="false"
@@ -38,5 +51,31 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".SetupActivity"
+            android:exported="false"
+            android:label="Rödd's phone powers"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- The microphone on every text field: he turns it on in Settings → Accessibility. -->
+        <service
+            android:name=".FieldMicService"
+            android:exported="true"
+            android:label="@string/a11y_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/field_mic_service" />
+        </service>
+
+        <!-- Held only while the bubble listens; its notification carries a Stop button. -->
+        <service
+            android:name=".MicService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
     </application>
 </manifest>
