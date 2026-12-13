@@ -3,16 +3,41 @@
 A native window over the live Rödd page. It is not a second Rödd: it opens the same page the
 browser opens, signs in through the same hall, and adds only what a page cannot do for itself.
 
-Phase 1 (this shell) adds **the microphone**: Android will not let a web page record without the
+Phase 1 (the shell) adds **the microphone**: Android will not let a web page record without the
 app's permission, so the app asks for it the moment Rödd's own interface wants to listen.
-Phases 2 to 4 add the floating microphone in every text field, streaming dictation, and screen
-sharing — plan 420, in the private home.
+
+Phases 2 to 4 (plan 420, in the private home) add the **phone powers**:
+
+- **A microphone beside every text field**, in any app (phase 2). An accessibility service notices the
+  focused field and shows a small bubble over it; tap it and speak, and the words are typed in.
+- **Fast voice to text** (phase 3): words stream into the field while he speaks, in Swedish or English
+  (long-press the bubble to switch). Three ears, in order: the phone's on-device recogniser, the phone's
+  online one, and the house voice (whisper on Rödd's host, through `/api/hear`).
+- **Help me** (phase 4): Rödd sees the screen and hears him, and answers aloud what is there and what to
+  tap. Android's own consent is asked every time; frames go only to Rödd's `/api/see` door.
+
+## Getting the app
+
+The newest build is always at the same link, which the page's own settings also carry
+("Get the Android app"):
+
+    https://github.com/zerwiz/rodd/releases/latest/download/rodd-android.apk
+
+Every release carries the APK under that one asset name, `rodd-android.apk`, so the link never changes.
+Inside the app, the settings show the app's own version beside the newest one.
 
 ## What it is made of
 
 | Part | What it does |
 |---|---|
-| `MainActivity.java` | one activity, one `WebView`, the cookie jar that keeps the hall sign-in, the microphone permission, a menu and an honest "out of reach" page |
+| `MainActivity.java` | one activity, one `WebView`, the cookie jar that keeps the hall sign-in, the microphone permission, a menu and an honest "out of reach" page; tells the page its version (`window.RoddAndroid.version()`) |
+| `SetupActivity.java` | the first-run screen: each switch Android wants (microphone, display over other apps, Accessibility, notifications), whether it is on, the language, the ear, a field to try it in, and Help me |
+| `FieldMicService.java` | the accessibility service: notices a focused text field (never a password field), shows the bubble, streams the words in with "set text", pastes where a field refuses that |
+| `MicService.java` | the foreground service of type microphone, held only while the bubble listens, with a Stop button |
+| `Dictation.java` | the three ears, in order, and listening across pauses |
+| `HouseEar.java` | the house voice: cuts his speech at pauses and sends each phrase to `/api/hear` |
+| `HelpActivity.java`, `HelpService.java` | Help me: the consent, the screen frames, his voice, Rödd's spoken answer |
+| `House.java` | the one road to Rödd's doors: the page's own origin, with the window's sign-in cookie |
 | `app/build.gradle.kts` | one module, no third-party libraries: no AndroidX, no Capacitor, no bundler |
 | `res/` | the palette the page already wears (stone, bone, bronze) and Rödd's own icon |
 
@@ -56,6 +81,18 @@ cd android
 ```
 
 The artifact is `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+A published build is the release type (not debuggable, the window cannot be inspected), signed with the
+house key, and uploaded under the one asset name the settings link expects:
+
+```sh
+./gradlew :app:assembleRelease          # → app/build/outputs/apk/release/app-release.apk
+cp app/build/outputs/apk/release/app-release.apk /tmp/rodd-android.apk
+gh release create android-X.Y.Z --repo zerwiz/rodd --title "Rödd for Android X.Y.Z" /tmp/rodd-android.apk
+```
+
+On a shared machine, take the one-build lock and stop the daemon after:
+`flock ~/.cache/gradle-one.lock ./gradlew --no-daemon :app:assembleRelease`.
 
 ### The two files this build needs from outside the repository
 
@@ -107,11 +144,44 @@ opens its own settings page, because that is the only road left.
 ## What the shell does not do
 
 - It stores nothing of its own: no log, no cache of the conversation, no copy of the voice.
-- It never grants the camera or the screen to a page. Those requests are denied until phase 4 builds
-  the consent they need.
+- It never grants the camera or the screen to a *page*. The screen is shared only by Help me, with
+  Android's own consent each time, a visible notification and a Stop button.
+- The accessibility service reads only the focused field and its text, never shows its bubble on a
+  password field, and keeps nothing. The house voice hears only what is said after a tap.
+- A screen frame goes only to Rödd's own `/api/see` door, through the hall login. The host holds the
+  newest frame in memory, never on disk, and forgets it when Help me stops (or after 60 seconds).
+
+## What to switch on, on the phone
+
+1. Install the APK (the browser asks once to be allowed to install apps).
+2. Open Rödd: the *Phone powers* screen opens by itself the first time (later: menu → Phone powers).
+3. Allow the microphone; turn on **Display over other apps**; turn on **Rödd in Accessibility**
+   (Samsung: Settings → Accessibility → Installed apps → Rödd). Android 13+ greys that switch out for an
+   app installed from a download: App info → ⋮ → **Allow restricted settings**, then turn it on.
+4. For Help me, allow notifications when asked, so the Stop button is always visible.
+
+## Rödd's doors, on the host
+
+`patch/see.py` is mounted on the face's own server by `patch/patch-ui.py`, so both doors sit behind the
+same hall login as the page:
+
+| door | what |
+|---|---|
+| `POST /api/see` | `{session, frame}` keeps the newest frame in memory; `{session, text, lang}` asks a mind that can see; `{session, end}` forgets |
+| `POST /api/hear?lang=sv\|en` | a 16-bit WAV in, `{text}` out (faster-whisper in the voice host's venv) |
+| `GET /api/see/health` | which minds would answer, and whether the ear is loaded |
+
+The minds are `RODD_SEE_MODELS` (default `opencode-go/glm-5.3-flash,opencode-go/mimo-v2.6-flash`, online
+first; a fleet rail model can follow, `<provider>/<model>` as pi names it). Their address and key come from
+pi's own files (`~/.pi/agent/models.json`, `auth.json`) on the host; nothing is configured in this
+repository. `RODD_HEAR_MODEL` (default `small`) picks the whisper model.
 - It never loads plain http, and it never opens a second window.
 
 ## CHANGE LOG
+
+- **2026-12-13** — plan 420 phases 2 to 4: the phone powers (the field microphone, fast dictation with
+  three ears, Help me), the doors `/api/see` and `/api/hear`, the one-name release asset and the link in
+  the page's settings; this file gained *Getting the app*, *What to switch on* and *Rödd's doors*.
 
 - **2026-12-13** — carved for plan 420 phase 1: the activity, the cookie-keeping window, the
   microphone road, the menu and the palette; and this file, which carries the shell choice and its
