@@ -8,7 +8,16 @@
 //
 // Causes: engine down · microphone held · microphone refused/missing · head refused · seat busy.
 
-const TOOLBOX = "http://127.0.0.1:8891";
+// Where the toolbox answers. In the desk window the page is on loopback and the toolbox is 127.0.0.1:8891. Through
+// the gate (rodd.<domain>, from a phone) 127.0.0.1 is the PHONE, so /desk never answered, the start button was never
+// offered and a call after a quiet spell could not wake the engine (2026-12-13, "Couldn't connect the call"); the gate
+// serves the toolbox at /toolbox on the page's own origin.
+export function toolboxBase(loc = typeof location !== "undefined" ? location : null) {
+  const host = loc && loc.hostname ? String(loc.hostname) : "";
+  if (!host || /^(127\.0\.0\.1|localhost|\[?::1\]?)$/.test(host)) return "http://127.0.0.1:8891";
+  return new URL("toolbox", loc.href).href.replace(/\/$/, "");
+}
+const TOOLBOX = toolboxBase();
 
 /** @param {unknown} err @param {{engine_up?: boolean, engine_port?: number, mic_holder?: string, mic_bluetooth?: boolean}} [desk] */
 export function explain(err, desk = {}) {
