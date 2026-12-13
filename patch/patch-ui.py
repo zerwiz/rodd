@@ -9,6 +9,8 @@ pinned tag into `ui/`, then runs this script, which applies the house's changes:
   · the Kokoro voice list (the engine's default is a Qwen3-TTS name our mouth cannot say)
   · the house's brief — who it is, which doors it has, what it may never claim
   · one hook that forwards tool calls to the house's toolbox
+  · the phone's eyes and ears (`see.py`: /api/see and /api/hear, plan 420) mounted on the face's own server
+  · a "Get the Android app" entry in the settings, with the newest build and, inside the app, its own version
 
 Every edit is a no-op if already applied, so it can run after every fetch.
 """
@@ -396,6 +398,50 @@ RODD_MIND_JS = """  <!-- rodd: the mind — whose model answers, and where the k
 """
 
 
+ANDROID_APK = "https://github.com/zerwiz/rodd/releases/latest/download/rodd-android.apk"
+ANDROID_HTML = """            <div class="field" id="rodd-android">
+              <span class="field-head">Rödd on Android <span id="rodd-android-mine" class="field-value"></span></span>
+              <a id="rodd-android-get" class="btn wide" href="%s" target="_blank" rel="noopener">Get the Android app (.apk)</a>
+              <small id="rodd-android-note">Always the newest build<span id="rodd-android-latest"></span>. Open the file on the
+                phone to install it; the first time, allow your browser to install apps. A new build installs over the old one.</small>
+            </div>
+            <script>
+            /* rodd: the Android app (plan 420). The link always serves the newest build (every release carries the same
+               asset name). Inside the app, the app's own version stands beside it, so a newer build is plain to see. */
+            (function () {
+              var mine = window.RoddAndroid && window.RoddAndroid.version ? String(window.RoddAndroid.version()) : "";
+              var mineEl = document.getElementById("rodd-android-mine");
+              var latestEl = document.getElementById("rodd-android-latest");
+              var getEl = document.getElementById("rodd-android-get");
+              if (mine) mineEl.textContent = "this phone has " + mine;
+              function newer(a, b) {
+                var x = a.split("."), y = b.split(".");
+                for (var i = 0; i < Math.max(x.length, y.length); i++) {
+                  var d = (parseInt(x[i], 10) || 0) - (parseInt(y[i], 10) || 0);
+                  if (d) return d > 0;
+                }
+                return false;
+              }
+              fetch("https://api.github.com/repos/zerwiz/rodd/releases/latest", { credentials: "omit" })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (rel) {
+                  if (!rel || !rel.tag_name) return;
+                  var v = String(rel.tag_name).replace(/^android-/, "");
+                  latestEl.textContent = ": " + v;
+                  if (mine && newer(v, mine)) {
+                    mineEl.textContent = "this phone has " + mine + " — " + v + " is ready";
+                    getEl.textContent = "Update to " + v;
+                  } else if (mine) {
+                    mineEl.textContent = "this phone has " + mine + " — the newest";
+                  }
+                })
+                .catch(function () { /* the newest version is a courtesy; the link works without it */ });
+            })();
+            </script>
+""" % ANDROID_APK
+ANDROID_ANCHOR = '            <div class="field">\n              <button id="restart-conversation"'
+
+
 def patch_html() -> None:
     p = UI / "index.html"
     s = p.read_text()
@@ -433,6 +479,13 @@ def patch_html() -> None:
     else:
         s = s.replace('            <label class="field">\n              <span>Instructions</span>',
                       RODD_MIND_HTML, 1)
+    if 'id="rodd-android"' in s:
+        s = re.sub(r'            <div class="field" id="rodd-android">.*?            </script>\n',
+                   lambda _m: ANDROID_HTML, s, count=1, flags=re.S)
+    elif ANDROID_ANCHOR in s:
+        s = s.replace(ANDROID_ANCHOR, ANDROID_HTML + ANDROID_ANCHOR, 1)
+    else:
+        print("patch-ui: no settings anchor for the Android entry — the page shows no app link", file=sys.stderr)
     if "rodd: hide the camera" in s:
         s = re.sub(r"  <!-- rodd: hide the camera.*?</script>\n", lambda _m: HIDE_CAM, s, count=1, flags=re.S)
     else:
@@ -610,23 +663,35 @@ async def _rodd_no_stale(request, call_next):
 '''
 
 
+SEE_MARK = "# rodd: the phone's eyes and ears"
+SEE = '''
+# rodd: the phone's eyes and ears (plan 420). /api/see holds the newest screen frame IN MEMORY and asks a mind that
+# can see; /api/hear turns a short recording into words. Both live in see.py beside this file and sit behind the
+# same hall login as the page. Mounted before the static files, so "/" never shadows them.
+from see import router as _rodd_see  # noqa: E402
+app.include_router(_rodd_see)
+'''
+
+
 def patch_server() -> None:
     p = UI / "server.py"
     s = p.read_text()
-    if NO_STALE_MARK in s:
-        return
     anchor = 'app = FastAPI(title="s2s-demo")\n'
     if anchor not in s:
         print("patch-ui: server.py has no FastAPI app line — the face may be served stale", file=sys.stderr)
         return
-    p.write_text(s.replace(anchor, anchor + NO_STALE, 1))
+    if NO_STALE_MARK not in s:
+        s = s.replace(anchor, anchor + NO_STALE, 1)
+    if SEE_MARK not in s:
+        s = s.replace(anchor, anchor + SEE, 1)
+    p.write_text(s)
 
 
 def main() -> int:
     if not (UI / "index.html").is_file():
         print(f"patch-ui: no UI at {UI} — run setup.sh first", file=sys.stderr)
         return 2
-    for name in ("house.css", "ember.js", "why.js"):
+    for name in ("house.css", "ember.js", "why.js", "see.py"):
         shutil.copy2(HERE / name, UI / name)
     patch_html()
     patch_main()

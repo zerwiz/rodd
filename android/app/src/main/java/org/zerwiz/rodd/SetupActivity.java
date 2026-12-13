@@ -95,6 +95,17 @@ public class SetupActivity extends Activity {
         list.addView(langs);
         text("Long-press the microphone to switch, any time.");
 
+        heading("Voice to text");
+        android.widget.CheckBox house = new android.widget.CheckBox(this);
+        house.setText("Use the house voice first (whisper on Rödd's own host)");
+        house.setTextColor(getColor(R.color.bone));
+        house.setChecked(Prefs.houseFirst(this));
+        house.setOnCheckedChangeListener((b, on) -> Prefs.setHouseFirst(this, on));
+        list.addView(house);
+        text("Off (the fastest): the phone's own recogniser hears you, on the phone itself when it can, and the "
+           + "words appear while you speak. The house voice takes over by itself when the phone cannot serve "
+           + "the language or the moment; it writes phrase by phrase, and needs Rödd to be signed in here.");
+
         heading("Try it here");
         EditText field = new EditText(this);
         field.setHint("Tap here, then the microphone");

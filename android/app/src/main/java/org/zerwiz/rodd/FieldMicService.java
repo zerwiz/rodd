@@ -272,13 +272,13 @@ public class FieldMicService extends AccessibilityService {
         pasteOnly = false;
 
         MicService.start(this);
-        dictation = new Dictation(this, Prefs.lang(this), new Dictation.Listener() {
+        dictation = new Dictation(this, Prefs.lang(this), false, new Dictation.Listener() {
             @Override public void onPartial(String words) {
-                put(join(spoken, words), false);
+                put(join(spoken, words), null);
             }
             @Override public void onPhrase(String words) {
                 spoken = join(spoken, words);
-                put(spoken, true);
+                put(spoken, words);
             }
             @Override public void onEnd() {
                 done();
@@ -329,8 +329,13 @@ public class FieldMicService extends AccessibilityService {
         return w;
     }
 
-    /** Put the words into the field: live while he speaks, or once at the end when the field only takes a paste. */
-    private void put(String words, boolean last) {
+    /**
+     * Put the words into the field: live while he speaks, or phrase by phrase when the field only takes a paste.
+     *
+     * @param words  everything said so far in this dictation, partial words included
+     * @param phrase the phrase that just finished, or null while words are still partial
+     */
+    private void put(String words, String phrase) {
         if (target == null) {
             return;
         }
@@ -349,11 +354,12 @@ public class FieldMicService extends AccessibilityService {
             }
             pasteOnly = true;   // this field refuses to be set; its words go in once, by paste
         }
-        if (!last) {
+        if (phrase == null) {
             return;
         }
+        String piece = words.equals(phrase) ? w : " " + phrase.trim();
         ClipboardManager cm = getSystemService(ClipboardManager.class);
-        cm.setPrimaryClip(ClipData.newPlainText("Rödd", w.trim()));
+        cm.setPrimaryClip(ClipData.newPlainText("Rödd", piece));
         target.refresh();
         if (!target.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
             Toast.makeText(this, "This field will not take the words. They are copied: long-press it and paste.",

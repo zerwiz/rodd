@@ -37,6 +37,15 @@ final class Prefs {
         return "sv".equals(lang) ? "sv-SE" : "en-US";
     }
 
+    /** True when he chose the house voice (whisper on Rödd's host) before the phone's own recogniser. */
+    static boolean houseFirst(Context c) {
+        return p(c).getBoolean("house_first", false);
+    }
+
+    static void setHouseFirst(Context c, boolean on) {
+        p(c).edit().putBoolean("house_first", on).apply();
+    }
+
     static boolean setupSeen(Context c) {
         return p(c).getBoolean("setup_seen", false);
     }
