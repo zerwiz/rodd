@@ -73,7 +73,7 @@ public class MicService extends Service {
                 .addAction(new Notification.Action.Builder(null, getString(R.string.stop), stopPi).build())
                 .build();
         try {
-            if (Build.VERSION.SDK_INT >= 29) {
+            if (Build.VERSION.SDK_INT >= 30) {     // the microphone type exists from Android 11
                 startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
             } else {
                 startForeground(ID, n);
