@@ -120,6 +120,14 @@ public class SetupActivity extends Activity {
             text("The microphone appears here once all three switches above are on.");
         }
 
+        heading("Help me");
+        text("Rödd looks at your screen and listens, and tells you aloud what is there and what to tap. Android "
+           + "asks your consent every time, shows that the screen is shared, and the notification has a Stop "
+           + "button. The screen goes only to Rödd's own host, is kept only in its memory, and is forgotten "
+           + "when you stop. Also on Rödd's icon: long-press it, then Help me.");
+        button(HelpService.running ? "Stop Help me" : "Help me: share my screen with Rödd",
+               v -> startActivity(new Intent(this, HelpActivity.class)));
+
         button("Done: open Rödd", v -> {
             startActivity(new Intent(this, MainActivity.class));
             finish();

@@ -79,6 +79,7 @@ final class Dictation {
         }
         running = true;
         stopping = false;
+        paused = false;
         phrases = 0;
         ear = Prefs.houseFirst(context) ? HOUSE : firstPhoneEar();
         listen();

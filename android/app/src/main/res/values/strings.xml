@@ -15,4 +15,5 @@
     <string name="mic_channel">Listening</string>
     <string name="mic_listening">Rödd is listening for the text field</string>
     <string name="stop">Stop</string>
+    <string name="shortcut_help">Help me</string>
 </resources>

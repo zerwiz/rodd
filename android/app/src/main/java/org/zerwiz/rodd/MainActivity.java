@@ -253,6 +253,8 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean onPrepareOptionsMenu(Menu menu) {
+        menu.findItem(R.id.action_help).setTitle(HelpService.running ? "Stop Help me (Rödd sees your screen)"
+                                                                     : getString(R.string.menu_help));
         // The password road exists only where the build was told where it is.
         menu.findItem(R.id.action_signin).setVisible(!BuildConfig.HALL_LOGIN_URL.isEmpty());
         return true;
@@ -261,6 +263,10 @@ public class MainActivity extends Activity {
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         int id = item.getItemId();
+        if (id == R.id.action_help) {
+            startActivity(new Intent(this, HelpActivity.class));
+            return true;
+        }
         if (id == R.id.action_powers) {
             startActivity(new Intent(this, SetupActivity.class));
             return true;
@@ -286,7 +292,8 @@ public class MainActivity extends Activity {
                 .setMessage("Rödd " + BuildConfig.VERSION_NAME + ", the voice window on this phone.\n\n"
                           + "It opens " + BuildConfig.RODD_URL + " and adds what a page cannot "
                           + "have: the microphone, and a microphone beside every text field on the "
-                          + "phone (Phone powers, in this menu).\n\n"
+                          + "phone (Phone powers, in this menu), and Help me: Rödd sees your screen, "
+                          + "only after you allow it each time, and tells you what to tap.\n\n"
                           + "It stores nothing of its own, and keeps no copy of your voice, your "
                           + "screen or your conversations.")
                 .setPositiveButton("Close", null)
