@@ -622,14 +622,80 @@ def patch_server() -> None:
     p.write_text(s.replace(anchor, anchor + NO_STALE, 1))
 
 
+KEEP_MARK = "rodd: keep every box"
+
+
+def keep_edits(s: str, edits: list, name: str) -> str:
+    """Each anchor must be there exactly once: a face that moved on is a failed build, never a box that fades again."""
+    for old, new in edits:
+        if s.count(old) != 1:
+            raise SystemExit(f"patch-ui: {name} has {s.count(old)} of the keep-the-boxes anchor {old[:60]!r}")
+        s = s.replace(old, new, 1)
+    return s
+
+
+def patch_chat() -> None:
+    """Every box holding words stays until the conversation is ended (patch/keep.js); only the empty
+    "Listening…" / "Sending voice…" placeholder still times out."""
+    p = UI / "ui" / "chat.js"
+    s = p.read_text()
+    if KEEP_MARK in s:
+        return
+    evict = ('    if (visible.length > 3) {\n'
+             '      this._dismissBubble(visible.find((b) => b !== this._activeUserBubble) ?? visible[0]);\n'
+             '    }\n')
+    visible = ('    const visible = /** @type {HTMLElement[]} */ ([...this._bubbleStack.querySelectorAll(".bubble:not(.out)")]);\n')
+    s = keep_edits(s, [
+        # no cap of three: the stack scrolls instead
+        (visible + evict, f"    // {KEEP_MARK}: the stack scrolls, nothing is evicted\n"),
+        # the reaper sees only placeholders
+        (visible + "    let nextWake = Infinity;\n",
+         visible.replace(".bubble:not(.out)", ".bubble.voice:not(.out)") + "    let nextWake = Infinity;\n"),
+        ('this._bubbleStack.querySelector(".bubble:not(.out)")', 'this._bubbleStack.querySelector(".bubble.voice:not(.out)")'),
+        # a lost socket drops the placeholders and leaves the words
+        ('      if (this._activeUserBubble) this._dismissBubble(this._activeUserBubble);\n'
+         '      for (const { bubble } of this._asstByResp.values()) this._dismissBubble(bubble);\n',
+         '      for (const b of this._bubbleStack.querySelectorAll(".bubble.voice")) this._dismissBubble(/** @type {HTMLElement} */ (b));\n'),
+        # opened timings stay open when the row's timings are drawn again
+        ('    hist.querySelector(".hist-timings")?.remove();\n',
+         '    const old = /** @type {HTMLDetailsElement | null} */ (hist.querySelector(".hist-timings"));\n'
+         '    details.open = !!old?.open;\n'
+         '    old?.remove();\n'),
+    ], "ui/chat.js")
+    p.write_text(s)
+
+
+def patch_keep_main() -> None:
+    p = UI / "main.js"
+    s = p.read_text()
+    if KEEP_MARK in s:
+        return
+    s = keep_edits(s, [
+        ('import { ChatView } from "./ui/chat.js";',
+         'import { ChatView } from "./ui/chat.js";\nimport { keepConversation } from "./keep.js";  // ' + KEEP_MARK),
+        # a start clears only after an ended conversation — never on an automatic re-open
+        ('  chat.clear();\n  chat.reset();\n  setState("connecting");',
+         '  keeper.begin(chat);\n  chat.reset();\n  setState("connecting");'),
+        ('    if (client) await teardown();\n    await doStart(audioContext);',
+         '    keeper.end();\n    if (client) await teardown();\n    await doStart(audioContext);'),
+        ('stopBtn.addEventListener("click", async () => {\n  await teardown();',
+         'stopBtn.addEventListener("click", async () => {\n  keeper.end();\n  await teardown();'),
+        ('chat.renderEmptyState();\ninitGateArc();',
+         'chat.renderEmptyState();\nconst keeper = keepConversation();\nkeeper.restore();\ninitGateArc();'),
+    ], "main.js")
+    p.write_text(s)
+
+
 def main() -> int:
     if not (UI / "index.html").is_file():
         print(f"patch-ui: no UI at {UI} — run setup.sh first", file=sys.stderr)
         return 2
-    for name in ("house.css", "ember.js", "why.js"):
+    for name in ("house.css", "ember.js", "why.js", "keep.js"):
         shutil.copy2(HERE / name, UI / name)
     patch_html()
     patch_main()
+    patch_chat()
+    patch_keep_main()
     patch_server()
     print(f"patch-ui: {UI} dressed as Rödd")
     return 0
