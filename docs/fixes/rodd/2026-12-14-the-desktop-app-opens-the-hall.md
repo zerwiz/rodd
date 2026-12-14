@@ -9,8 +9,8 @@ redirect to Google is answered with the hall's own sign-in page, which also take
 itself plain Chrome because Google refuses a browser that says it is Electron. The microphone is the hall page's only.
 Without the file, nothing changes.
 
-**Ubuntu.** Electron's sandbox is refused there, so the window dies at start. `activate.sh` renders an AppArmor
-profile for Rödd's Electron and prints the one root command; `start.sh` now says when the window did not open.
+**Ubuntu.** Electron's sandbox is refused there, so the window dies at start; `start.sh` now says so. The one root step is Ymir's
+(`apps.sh`), shared by every app.
 
 **Needs.** The page must reach its toolbox through the gate (the commit this branch is stacked on), or a spoken line
 never reaches the arm.

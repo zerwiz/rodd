@@ -9,15 +9,16 @@ const { hallConfig, signInPage, signInHeaders, browserUserAgent, sameOrigin, awa
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rodd-hall-'));
 const env = { HOME: home };
-assert.equal(hallConfig(env), null, 'no file names no hall: the local road stays');
+const who = { app: 'rodd', key: 'roddUrl', title: 'Rödd' };
+assert.equal(hallConfig(env, who), null, 'no file names no hall: the local road stays');
 fs.mkdirSync(path.join(home, '.config/rodd'), { recursive: true });
 const file = path.join(home, '.config/rodd/desktop.properties');
 fs.writeFileSync(file, '# private\nroddUrl=https://rodd.example.org/\nhallLoginUrl=https://auth.example.org/\n');
-const hall = hallConfig(env);
-assert.deepEqual(hall, { url: 'https://rodd.example.org/', login: 'https://auth.example.org/' });
-assert.equal(hallConfig({ ...env, RODD_HALL_URL: 'https://other.example.org' }).url, 'https://other.example.org/');
+const hall = hallConfig(env, who);
+assert.deepEqual(hall, { url: 'https://rodd.example.org/', login: 'https://auth.example.org/', title: 'Rödd' });
+assert.equal(hallConfig({ ...env, RODD_HALL_URL: 'https://other.example.org' }, who).url, 'https://other.example.org/');
 fs.writeFileSync(file, 'roddUrl=http://rodd.example.org/\n');
-assert.equal(hallConfig(env), null, 'a hall in the clear is no hall');
+assert.equal(hallConfig(env, who), null, 'a hall in the clear is no hall');
 
 assert.equal(signInPage(hall, 'https://id.example.org/oidc/start?provider=google&rd=x'),
   'https://auth.example.org/login?rd=https%3A%2F%2Frodd.example.org%2F');
@@ -36,6 +37,6 @@ assert.equal(browserUserAgent(ua),
 assert.ok(sameOrigin('https://rodd.example.org/v1', hall.url));
 assert.ok(!sameOrigin('https://rodd.example.org.evil.test/', hall.url));
 assert.ok(!sameOrigin('', hall.url));
-assert.ok(awayPage(hall.url, '<x>').includes('&lt;x>'), 'the reason is text, never markup');
+assert.ok(awayPage(hall.url, '<x>', hall.title).includes('&lt;x>'), 'the reason is text, never markup');
 fs.rmSync(home, { recursive: true, force: true });
 console.log('hall: ok');

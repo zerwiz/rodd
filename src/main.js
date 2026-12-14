@@ -37,7 +37,7 @@ const WINDOW_BUTTONS = String(process.env.YMIR_WINDOW_BUTTONS ?? 'on').toLowerCa
 // from YMIR_RUNTIME_DIR / runtime.env. An absent pin is a refusal, said in the window.
 const { resolvePin } = require('./pin');
 const { hallConfig, openHallWindow } = require('./hall');
-const HALL = hallConfig(process.env);
+const HALL = hallConfig(process.env, { app: 'rodd', key: 'roddUrl', title: 'Rödd' });
 const PIN = resolvePin(process.env);
 const UI = PIN.ui || '';
 const ARM_DOOR = PIN.root ? path.join(PIN.root, 'bin', 'voice', 'rodd-arm.sh') : 'bin/voice/rodd-arm.sh';

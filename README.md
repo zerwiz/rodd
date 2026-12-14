@@ -35,8 +35,8 @@ You sign in once in the window, with a password or with Google. The hall's cooki
 closing the app and restarting the machine until it expires. The microphone is granted to the hall's page only.
 Remove the file to go back to the local road.
 
-On Ubuntu the window needs one root step before it can start. `./activate.sh` prints it: it installs the AppArmor
-profile from `electron/apparmor.profile.in`, which lets Rödd's Electron build its own sandbox.
+On Ubuntu, Electron's sandbox needs one root step before any app window can start. Ymir's `apps.sh` prints it after
+an install.
 
 ## What is where
 

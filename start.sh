@@ -204,7 +204,7 @@ if [ "${1:-}" != "--headless" ] && [ "${RODD_HEADLESS:-0}" != "1" ] && hall_name
   sleep 2
   if [ -z "$(rodd_mains)" ]; then
     say "Rödd did not open" "$(grep -m1 -oE 'FATAL.{0,120}' /tmp/rodd-app.log || echo 'see /tmp/rodd-app.log')"
-    say "help" "./activate.sh names the step when the system refuses Electron's sandbox"; exit 1
+    say "help" "where the system refuses Electron's sandbox, Ymir's apps.sh prints the one step"; exit 1
   fi
   say "face" "the hall window (desktop.properties names the hall)"
   exit 0
