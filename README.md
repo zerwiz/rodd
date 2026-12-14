@@ -25,6 +25,19 @@ SPEECH_TO_SPEECH_URL=ws://127.0.0.1:8890/v1/realtime npm run start:system   # us
 The window serves `ui/` from a loopback HTTP server on an ephemeral port — a real origin is
 required for `getUserMedia`, and ES modules will not load from `file://`.
 
+## The hall window
+
+A seat can open the hall's live page instead of running the voice itself. Copy `config/desktop.properties.example` to
+`~/.config/rodd/desktop.properties` and name the hall. The launcher then opens that page in Rödd's own window. No
+engine, tunnel or toolbox is started on the seat.
+
+You sign in once in the window, with a password or with Google. The hall's cookie is kept on disk, so it survives
+closing the app and restarting the machine until it expires. The microphone is granted to the hall's page only.
+Remove the file to go back to the local road.
+
+On Ubuntu the window needs one root step before it can start. `./activate.sh` prints it: it installs the AppArmor
+profile from `electron/apparmor.profile.in`, which lets Rödd's Electron build its own sandbox.
+
 ## What is where
 
 | path | what |
@@ -60,3 +73,4 @@ are **not** committed — `npm run ui:install` fetches them.
   never committed. The vendored project's own documentation (README, CONTEXT, DESIGN, adr, livekit)
   is left out of this repository on purpose — attribution lives here, and Rule 06's change log
   belongs to the house's documents, not to upstream's.
+- **2026-12-14** — the hall window: a seat may name the hall and the desktop app opens the live page behind its sign-in (`src/hall.js`).

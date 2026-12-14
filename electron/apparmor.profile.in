@@ -1,0 +1,9 @@
+# Ubuntu 23.10 and later refuse a user namespace to a program without a profile, and Electron's sandbox needs one:
+# the window dies at start with "SUID sandbox helper binary ... not configured". This profile grants that one thing
+# to Rödd's own Electron, for every release, and nothing else. activate.sh renders it; a person installs it once.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile ymir-rodd __APPS_HOME__/rodd/releases/*/node_modules/electron/dist/electron flags=(unconfined) {
+  userns,
+}

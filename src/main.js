@@ -12,7 +12,7 @@
 // This app is the face; the door is the pipeline. A window that claims to host a voice
 // it did not raise would be a lie told in pixels.
 
-const { app, BrowserWindow, Menu, session } = require('electron');
+const { app, BrowserWindow, Menu, session, shell } = require('electron');
 // The window's WM class, named ONCE and never left to the package name (2026-11-14). Without this Electron
 // presented `zerwiz-rodd` (from `@zerwiz/rodd`), while bin/desktop/app-lib.sh — the ONE source of truth for
 // routing, the .desktop StartupWMClass, the generated Hyprland rule and ymir-app's "open where you click"
@@ -36,6 +36,8 @@ const WINDOW_BUTTONS = String(process.env.YMIR_WINDOW_BUTTONS ?? 'on').toLowerCa
 // H7): the face, the tool server's --app-dir and every door the instructions name resolve
 // from YMIR_RUNTIME_DIR / runtime.env. An absent pin is a refusal, said in the window.
 const { resolvePin } = require('./pin');
+const { hallConfig, openHallWindow } = require('./hall');
+const HALL = hallConfig(process.env);
 const PIN = resolvePin(process.env);
 const UI = PIN.ui || '';
 const ARM_DOOR = PIN.root ? path.join(PIN.root, 'bin', 'voice', 'rodd-arm.sh') : 'bin/voice/rodd-arm.sh';
@@ -198,6 +200,13 @@ app.whenReady().then(async () => {
   // gathered merge left a second copy here naming PIN_REFUSAL and RODD_TREE, which no longer exist: every boot
   // threw `PIN_REFUSAL is not defined` and the window showed "the UI server did not start" (2026-11-20).
   Menu.setApplicationMenu(null);
+  // The hall road (hall.js): the seat named a hall, so the window is that page and nothing is started here.
+  if (HALL) {
+    console.log('[rodd] the hall window: the page, the engine and the sign-in are the hall\'s');
+    openHallWindow(HALL, { app, BrowserWindow, session, shell },
+      { frame: WINDOW_BUTTONS, icon: path.join(__dirname, '..', 'electron', 'icon.png') });
+    return;
+  }
   // The face offers the camera only when the head can see: start.sh says which head it
   // raised (RODD_CAMERA=1 with the vision head), and a picture sent to a text-only head
   // is answered `500 image input is not supported` — for that turn AND every turn after

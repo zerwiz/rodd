@@ -20,3 +20,11 @@ mkdir -p "$units"
 sed -e "s|__YMIR_RUNTIME__|$YROOT|g" -e "s|__APP_DIR__|$appdir|g" "$HERE/electron/ymir-rodd.service.in" > "$units/ymir-rodd.service"
 systemctl --user daemon-reload >/dev/null 2>&1 || true
 printf 'rodd: unit ymir-rodd.service names %s\n' "$appdir"
+
+# Where the system refuses Electron its sandbox (Ubuntu), say so and hand over the one step that needs root.
+if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] && [ ! -f /etc/apparmor.d/ymir-rodd ]; then
+  conf="${XDG_CONFIG_HOME:-$HOME/.config}/rodd"; mkdir -p "$conf"
+  sed -e "s|__APPS_HOME__|${YMIR_APPS_HOME:-$data/ymir-apps}|g" "$HERE/electron/apparmor.profile.in" > "$conf/apparmor-ymir-rodd"
+  printf 'rodd: the window cannot start until its sandbox is allowed, once:\n'
+  printf '  sudo cp %s /etc/apparmor.d/ymir-rodd && sudo apparmor_parser -r /etc/apparmor.d/ymir-rodd\n' "$conf/apparmor-ymir-rodd"
+fi
