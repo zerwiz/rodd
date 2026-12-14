@@ -16,4 +16,6 @@
     <string name="mic_listening">Rödd is listening for the text field</string>
     <string name="stop">Stop</string>
     <string name="shortcut_help">Help me</string>
+    <string name="signin_in_browser">Sign in in the browser that opened, then tap “Open the Rödd app”.\n\nTap here to start again.</string>
+    <string name="signin_no_browser">No browser on this phone could open the sign-in.\n\nTap here to try again.</string>
 </resources>

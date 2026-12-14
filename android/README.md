@@ -130,11 +130,13 @@ cookie and writes it to disk on every page end, so signing in once is enough.
 
 Two roads lead in, and the app lets both exist:
 
-1. **Google, through the hall's own redirect.** An embedded WebView announces itself with `; wv`
-   and `Version/4.0` in its user agent, and Google's sign-in refuses exactly that marker. The shell
-   therefore presents the same engine without it (`CHROME_LIKE_UA`, on by default, switchable with
-   `-PchromeLikeUserAgent=false`). This is a compatibility shim, not a claim to be Chrome, and it
-   is the reason the app is not a plain "load the URL" wrapper.
+1. **Google, in the phone's browser.** Google does not sign a person in inside an app's embedded `WebView`, so when
+   the window is sent to the hall's `/oidc/start`, `AppSignIn.java` opens the sign-in in a Custom Tab (Chrome when it
+   is there, else the default browser). The hall's `/oidc/app` page then shows *Open the Rödd app*; it hands a
+   one-time code back through `rodd://signin`, and the window spends it for its own session cookie. The code is
+   useless without a verifier that never leaves the app. **This needs the hall's login bridge to have the app door
+   on** (`OIDC_NATIVE_APPS`); without it the browser answers "not found". The older user-agent shim
+   (`CHROME_LIKE_UA`, `-PchromeLikeUserAgent=false`) is still in the build.
 2. **A password, at the hall's sign-in page**, reached from the menu (*Sign in with a password*)
    when the build was given `hallLoginUrl`. It needs no identity provider and no shim.
 
