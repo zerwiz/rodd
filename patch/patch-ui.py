@@ -9,6 +9,7 @@ pinned tag into `ui/`, then runs this script, which applies the house's changes:
   · the Kokoro voice list (the engine's default is a Qwen3-TTS name our mouth cannot say)
   · the house's brief — who it is, which doors it has, what it may never claim
   · one hook that forwards tool calls to the house's toolbox
+  · the wake (`wake.js`): a new line in an arm's room is announced to her, and she reads it
 
 Every edit is a no-op if already applied, so it can run after every fetch.
 """
@@ -578,6 +579,15 @@ def patch_main() -> None:
         s = s.replace("    instructions: settings.instructions,\n", "    instructions: withNow(settings.instructions),\n", 1)
         s = s.replace("client.updateSession({ voice: settings.voice, instructions: settings.instructions });",
                       "client.updateSession({ voice: settings.voice, instructions: withNow(settings.instructions) });", 1)
+    # 2026-12-15: a message for her wakes her (patch/wake.js); a turn the wake starts may only read
+    if "rodd: wake" not in s:
+        s = s.replace('import { roddWhy,', 'import { startWake } from "./wake.js";\nimport { roddWhy,', 1)
+        s = s.replace("body: JSON.stringify({ name, arguments: args }),",
+                      "body: JSON.stringify({ name, arguments: args, woken: roddWake.woken() }),", 1)
+        s = s.replace("loadHouseTools();\n",
+                      "loadHouseTools();\n"
+                      "// rodd: wake\n"
+                      "const roddWake = startWake({ toolbox: TOOLBOX, getClient: () => client, say: (t) => setCaption(t, \"muted\") });\n", 1)
     s = s.replace('role === "user" ? "You" : "Assistant"', 'role === "user" ? "Allfather" : "Nanna"')
     s = s.replace("camera_snapshot: raw.camera_snapshot ?? true", "camera_snapshot: raw.camera_snapshot ?? true")
     # 2026-12-06: one window holds ONE session. Measured 2026-12-05: one window held two realtime sockets to the
@@ -626,7 +636,7 @@ def main() -> int:
     if not (UI / "index.html").is_file():
         print(f"patch-ui: no UI at {UI} — run setup.sh first", file=sys.stderr)
         return 2
-    for name in ("house.css", "ember.js", "why.js"):
+    for name in ("house.css", "ember.js", "why.js", "wake.js"):
         shutil.copy2(HERE / name, UI / name)
     patch_html()
     patch_main()
