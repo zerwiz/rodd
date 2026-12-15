@@ -14,6 +14,10 @@ door can import it. Only the platform half differs.
 - **Action** — `{ do: "click", x, y, button, double }` · `{ do: "type", text }` · `{ do: "key", keys }` ·
   `{ do: "scroll", x, y, dy }` (positive is down), each with `label` and `risk`
   (`""`, `send`, `delete`, `pay`, `signin`, `outside`, `shell`). `actions.mjs` judges the risk again itself.
+  The computer actions, for a platform that can do them: `{ do: "launch", app }` · `{ do: "focus", title }` ·
+  `{ do: "url", url, newTab }` (http or https only) · `{ do: "open", path }` (absolute, no `..`). A platform without
+  them refuses the step. A terminal started by `launch` is a `shell` step and waits for the person's own yes.
+  The same core drives Rödd's desk and Bilskirnir's computer (`skydive-core/` there is this folder, byte for byte).
 - **Context** — `{ windows: [{app,title}], active, passwordFocused: true|false|null, deskBusy: "", sealed: "" }`.
   A context that cannot be read refuses.
 
@@ -34,6 +38,10 @@ keeps its own walls: they run before the frame leaves the device. A yes comes on
 tap (`session.heard` / `session.approve`), never from the model.
 
 ## CHANGE LOG
+
+- 2026-12-15 — sindri (errand bilskirnir-s-computer-fo), for Allfather Josef. Added the computer actions (launch, focus, url,
+  open) to the shapes. Why: Vár in Bilskirnir drives the shared computer through this same core and needs to start apps,
+  bring windows forward, open pages in tabs and open files. Source: Josef's ask through Kvasir, 2026-12-15 17:55.
 
 - 2026-12-15 — rodd rework seat. Opening entry. A yes is spent on the one step it was asked for (`errand.approved`
   resets when a risky step is performed). Why: review of PR #15 found one yes approving every later risky step.

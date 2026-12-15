@@ -20,6 +20,23 @@ export function cleanAction(a) {
     return text ? { do: 'type', text, ...base } : null;
   }
   if (a.do === 'key') return KEY_RE.test(a.keys || '') ? { do: 'key', keys: a.keys, ...base } : null;
+  // the house's own computer: start an app, bring a window forward, open a page in a browser tab, open a file
+  if (a.do === 'launch') {
+    const app = clean(a.app, 40).trim();
+    return /^[\w][\w .+-]*$/.test(app) ? { do: 'launch', app, ...base } : null;
+  }
+  if (a.do === 'focus') {
+    const title = clean(a.title, 80).trim();
+    return title ? { do: 'focus', title, ...base } : null;
+  }
+  if (a.do === 'url') {
+    const url = clean(a.url, 500).trim();
+    return /^https?:\/\/[^\s]+$/i.test(url) ? { do: 'url', url, newTab: a.newTab !== false, ...base } : null;
+  }
+  if (a.do === 'open') {
+    const file = clean(a.path, 300).trim();
+    return /^(\/|~\/)/.test(file) && !/(^|\/)\.\.(\/|$)/.test(file) ? { do: 'open', path: file, ...base } : null;
+  }
   if (a.do === 'scroll') {
     const x = num(a.x), y = num(a.y), dy = Math.round(Math.max(-10, Math.min(10, Number(a.dy) || 0)));
     return dy ? { do: 'scroll', x: x ?? GRID / 2, y: y ?? GRID / 2, dy, ...base } : null;
@@ -41,7 +58,8 @@ const MESSAGING = /telegram|slack|discord|signal|whatsapp|messenger|teams|thunde
 export function riskOf(action, { goal = '', active } = {}) {
   const where = `${active?.app || ''} ${active?.title || ''}`;
   if (action.do === 'scroll') return '';
-  const said = `${action.label} ${action.do === 'key' ? action.keys : ''}`;
+  const said = `${action.label} ${action.do === 'key' ? action.keys : ''} ${action.do === 'launch' ? action.app : ''} ${action.do === 'url' ? action.url : ''}`;
+  if (action.do === 'launch' && TERMINALS.test(action.app)) return 'shell';
   for (const [risk, re] of WORDS) if (re.test(said) || (action.do !== 'type' && action.risk === '' && re.test(goal) && /Return|click/.test(action.do === 'key' ? action.keys : action.do))) return risk;
   if (action.risk) return action.risk;
   if ((action.do === 'type' || action.do === 'key') && TERMINALS.test(active?.app || '')) return 'shell';

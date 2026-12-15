@@ -11,6 +11,7 @@ function actPrompt() {
     'Reply with JSON only: {"answer": "<one short spoken sentence>", "done": false, "action": {...}}.',
     `Coordinates are integers 0-${GRID} relative to the picture's width and height.`,
     'action is one of: {"do":"click","x":,"y":,"button":"left","double":false} | {"do":"type","text":""} | {"do":"key","keys":"Return"} | {"do":"scroll","x":,"y":,"dy":3} (positive = down).',
+    'On a computer that allows them, these also work and are faster than clicking: {"do":"launch","app":"firefox"} (start an app) | {"do":"focus","title":"part of a window title"} | {"do":"url","url":"https://...","newTab":true} (open a page in a browser tab) | {"do":"open","path":"/absolute/path"} (open a file).',
     'Every action also has "label" (what it does, a few words) and "risk": "" or one of send, delete, pay, signin, outside.',
     'When the request is already fulfilled, or cannot be, reply "done": true and no action, and say which.',
   ].join('\n');
