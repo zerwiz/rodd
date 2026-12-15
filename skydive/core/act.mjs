@@ -58,6 +58,10 @@ export function describe(a) {
   if (a.do === 'click') return a.label || 'a click';
   if (a.do === 'type') return `type “${a.text.slice(0, 40)}”`;
   if (a.do === 'key') return a.label || `press ${a.keys}`;
+  if (a.do === 'launch') return a.label || `start ${a.app}`;
+  if (a.do === 'focus') return a.label || `bring “${a.title}” forward`;
+  if (a.do === 'url') return a.label || `open ${a.url.slice(0, 60)}`;
+  if (a.do === 'open') return a.label || `open ${a.path.split('/').pop()}`;
   return `scroll ${a.dy > 0 ? 'down' : 'up'}`;
 }
 

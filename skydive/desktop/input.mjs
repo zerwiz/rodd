@@ -16,6 +16,8 @@ export function globalPoint(action, monitor) {
   return { x: monitor.x + Math.round((action.x / GRID) * (monitor.width - 1)), y: monitor.y + Math.round((action.y / GRID) * (monitor.height - 1)) };
 }
 
+const escapeRe = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 export function createInput({ env = process.env, exec = run, start = spawn } = {}) {
   let daemon = null;
   let last = null;
@@ -47,6 +49,11 @@ export function createInput({ env = process.env, exec = run, start = spawn } = {
       return Math.abs(at.x - last.x) > 24 || Math.abs(at.y - last.y) > 24;
     },
     async perform(action, monitor, signal) {
+      // the compositor and the desktop's own openers do these; nothing is typed or clicked, and no shell is involved
+      if (action.do === 'launch') { await exec('gtk-launch', [action.app.toLowerCase().replace(/\s+/g, '-')], { signal, timeout: 8000 }); return; }
+      if (action.do === 'focus') { await exec('hyprctl', ['dispatch', 'focuswindow', `title:${escapeRe(action.title)}`], { signal, timeout: 3000 }); return; }
+      if (action.do === 'url') { await exec('xdg-open', [action.url], { signal, timeout: 8000 }); return; }
+      if (action.do === 'open') { await exec('xdg-open', [action.path.replace(/^~(?=\/)/, env.HOME || '~')], { signal, timeout: 8000 }); return; }
       if (action.do === 'type') { await exec('wtype', ['--', action.text], { signal, timeout: 15000 }); return; }
       if (action.do === 'key') { await exec('wtype', wtypeArgs(action.keys), { signal, timeout: 4000 }); return; }
       await daemonUp();

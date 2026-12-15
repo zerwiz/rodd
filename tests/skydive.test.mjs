@@ -432,3 +432,27 @@ test('the wake config carries an optional microphone to hear, and refuses a targ
   assert.equal(at({ python: '/p', model: '/m', target: 'x; rm -rf /' }).target, '');
   assert.equal(at({ python: '/p' }), null);
 });
+
+test('the computer actions: launch, focus, url and open are cleaned, judged and described', async () => {
+  assert.deepEqual(cleanAction({ do: 'launch', app: 'Firefox', label: 'start it' }), { do: 'launch', app: 'Firefox', label: 'start it', risk: '' });
+  assert.equal(cleanAction({ do: 'launch', app: 'rm -rf; x' }), null);
+  assert.equal(cleanAction({ do: 'url', url: 'javascript:alert(1)' }), null);
+  assert.equal(cleanAction({ do: 'url', url: 'file:///etc/passwd' }), null);
+  assert.equal(cleanAction({ do: 'url', url: 'https://example.org/a' }).newTab, true);
+  assert.equal(cleanAction({ do: 'open', path: '/home/x/../../etc/shadow' }), null);
+  assert.equal(cleanAction({ do: 'open', path: 'relative/file' }), null);
+  assert.equal(cleanAction({ do: 'open', path: '~/Documents/a.txt' }).path, '~/Documents/a.txt');
+  assert.equal(cleanAction({ do: 'focus', title: '   ' }), null);
+  // a terminal started by the model is a shell step: it waits for the person's own yes
+  assert.equal(riskOf(cleanAction({ do: 'launch', app: 'xterm' })), 'shell');
+  assert.equal(riskOf(cleanAction({ do: 'launch', app: 'firefox' })), '');
+  assert.equal(riskOf(cleanAction({ do: 'url', url: 'https://example.org/login', label: 'open the page' })), 'signin');
+  assert.equal(riskOf(cleanAction({ do: 'url', url: 'https://example.org/' })), '');
+  const seen = [];
+  const hands = createInput({ exec: async (cmd, args) => { seen.push([cmd, ...args]); return ''; }, env: { HOME: '/home/t' } });
+  await hands.perform({ do: 'launch', app: 'Files Manager' }, null);
+  await hands.perform({ do: 'focus', title: 'a (b)' }, null);
+  await hands.perform({ do: 'url', url: 'https://example.org/' }, null);
+  await hands.perform({ do: 'open', path: '~/x.txt' }, null);
+  assert.deepEqual(seen, [['gtk-launch', 'files-manager'], ['hyprctl', 'dispatch', 'focuswindow', 'title:a \\(b\\)'], ['xdg-open', 'https://example.org/'], ['xdg-open', '/home/t/x.txt']]);
+});
