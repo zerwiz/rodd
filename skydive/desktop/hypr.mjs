@@ -17,3 +17,20 @@ export function visibleWindows(clients, monitor) {
   return clients.filter((c) => c.mapped !== false && !c.hidden && shown.has(c.workspace?.id))
     .map((c) => ({ app: c.class || '', title: c.title || '' }));
 }
+
+/**
+ * Popups are layer surfaces, not windows, so no wall sees them: they are blacked out instead. → boxes in the
+ * monitor's logical pixels. A surface smaller than the screen is the popup itself; a full-height column (which stays
+ * mapped when empty) is blacked out from the top, by the number of cards; an unknown number blacks out the column.
+ */
+export function popupBoxes(layers, monitor, count) {
+  const levels = layers?.[monitor.name]?.levels || {};
+  return Object.values(levels).flat().filter((l) => /notif|mako|dunst|swaync/i.test(l.namespace || '')).flatMap((l) => {
+    let h = l.h;
+    if (l.h >= monitor.height * 0.9) {
+      if (count === 0) return [];
+      if (count > 0) h = Math.min(l.h, 60 + 120 * count);
+    }
+    return [{ x: l.x - monitor.x, y: l.y - monitor.y, w: l.w, h }];
+  });
+}

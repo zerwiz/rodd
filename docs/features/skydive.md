@@ -13,7 +13,7 @@ She only points in this version; she never clicks or types.
 A call holds the microphone · a confidential session is open · a password field has the focus · a password manager,
 lock screen or bank window is visible · a window title says sign-in, vault, confidential or NDA (or a word of yours
 in `deny`) · the picture reads as a sign-in form · she cannot read what is on the screen. Text shaped like a key or
-token is blacked out before the picture leaves.
+token is blacked out before the picture leaves. So are notification popups.
 
 **Limits.** A password field is seen only in apps that publish an accessibility tree; a browser that does not is
 caught by its title or by what the picture reads. Window titles are all she knows of a window's content.

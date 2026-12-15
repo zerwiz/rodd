@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { run } from './exec.mjs';
-import { focusedMonitor, visibleWindows } from './hypr.mjs';
-import { scrubFrame } from './ocr.mjs';
+import { focusedMonitor, popupBoxes, visibleWindows } from './hypr.mjs';
+import { blankArgs, scrubFrame } from './ocr.mjs';
 import { createOverlay } from './overlay.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -34,6 +34,19 @@ export function createDesktopPlatform({ pin, ymirHome, stateDir, config, exec = 
     } catch { return null; }
   }
 
+  /** Black out notification popups before anything reads the picture. A failure here fails the capture. */
+  async function hidePopups(bytes, scale, signal) {
+    const layers = await hypr('layers');
+    let count = null;
+    try {
+      const out = String(await exec('omarchy-shell', ['notifications', 'count'], { timeout: 2000 })).trim();
+      count = /^\d+$/.test(out) ? Number(out) : null;
+    } catch { /* another notification daemon: the number is unknown */ }
+    const boxes = popupBoxes(layers, monitor, count).map((b) => ({ x: Math.round(b.x * scale), y: Math.round(b.y * scale), w: Math.round(b.w * scale), h: Math.round(b.h * scale) }));
+    if (!boxes.length) return bytes;
+    return exec('magick', ['-', '-fill', 'black', ...blankArgs(boxes), 'jpeg:-'], { input: bytes, signal });
+  }
+
   return {
     async context() {
       const [monitors, clients, active, deskBusy] = await Promise.all([hypr('monitors'), hypr('clients'), hypr('activewindow'), deskHolder()]);
@@ -51,7 +64,8 @@ export function createDesktopPlatform({ pin, ymirHome, stateDir, config, exec = 
     async capture(signal) {
       if (!monitor) throw new Error('no monitor');
       const scale = Math.min(1, config.maxSide / Math.max(monitor.width, monitor.height));
-      const bytes = await exec('grim', ['-o', monitor.name, '-s', scale.toFixed(4), '-t', 'jpeg', '-q', '80', '-'], { signal, timeout: 6000 });
+      const shot = await exec('grim', ['-o', monitor.name, '-s', scale.toFixed(4), '-t', 'jpeg', '-q', '80', '-'], { signal, timeout: 6000 });
+      const bytes = await hidePopups(shot, scale, signal);
       return { mime: 'image/jpeg', data: bytes.toString('base64'), width: Math.round(monitor.width * scale), height: Math.round(monitor.height * scale), screen: { ...monitor } };
     },
     scrub: config.ocr ? (frame) => scrubFrame(frame, { exec }) : undefined,

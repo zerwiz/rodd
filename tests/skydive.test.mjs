@@ -9,7 +9,7 @@ import { checkWalls, judgeText } from '../skydive/core/walls.mjs';
 import { ask } from '../skydive/core/model.mjs';
 import { Skydive } from '../skydive/core/session.mjs';
 import { runTool, TOOL_DEFS } from '../skydive/core/tools.mjs';
-import { focusedMonitor, visibleWindows } from '../skydive/desktop/hypr.mjs';
+import { focusedMonitor, popupBoxes, visibleWindows } from '../skydive/desktop/hypr.mjs';
 import { createOverlay, overlayPayload } from '../skydive/desktop/overlay.mjs';
 import { createDesktopPlatform } from '../skydive/desktop/platform.mjs';
 import { parseTsv, scrubFrame } from '../skydive/desktop/ocr.mjs';
@@ -154,8 +154,9 @@ test('the desktop platform: grim writes to stdout only, and a broken desk door r
   const calls = [];
   const exec = async (cmd, args) => {
     calls.push([cmd, ...args]);
-    if (cmd === 'hyprctl') return Buffer.from(JSON.stringify(args[1] === 'monitors' ? MONITORS : args[1] === 'clients' ? [] : { class: 'foot', title: 't', pid: 0 }));
+    if (cmd === 'hyprctl' && args[1] !== 'layers') return Buffer.from(JSON.stringify(args[1] === 'monitors' ? MONITORS : args[1] === 'clients' ? [] : { class: 'foot', title: 't', pid: 0 }));
     if (cmd === 'grim') return Buffer.from('jpg');
+    if (cmd === 'hyprctl' && args[1] === 'layers') return Buffer.from('{}');
     if (cmd === 'bash' && args[1] === 'holder') return Buffer.from('');
     return Buffer.from('');
   };
@@ -194,4 +195,13 @@ test('config: roads and keys come from the config folder, never from the tree', 
   assert.deepEqual([c.roads[0].key, c.deny, c.ocr], ['secret', ['x'], true]);
   assert.deepEqual(loadConfig({ XDG_CONFIG_HOME: '/nowhere' }).roads, []);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('popups are blacked out: the whole popup surface, or the top of a full-height column', () => {
+  const m = { name: 'B', x: 100, y: 0, width: 1000, height: 800 };
+  const layers = (h) => ({ B: { levels: { 3: [{ namespace: 'x-notifications', x: 800, y: 0, w: 300, h }], 2: [{ namespace: 'x-bar', x: 100, y: 0, w: 1000, h: 30 }] } } });
+  assert.deepEqual(popupBoxes(layers(90), m, null), [{ x: 700, y: 0, w: 300, h: 90 }]);
+  assert.deepEqual(popupBoxes(layers(800), m, 0), []);
+  assert.equal(popupBoxes(layers(800), m, 2)[0].h, 300);
+  assert.equal(popupBoxes(layers(800), m, null)[0].h, 800);
 });
