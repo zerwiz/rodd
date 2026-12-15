@@ -11,6 +11,7 @@ pinned tag into `ui/`, then runs this script, which applies the house's changes:
   · one hook that forwards tool calls to the house's toolbox
   · the phone's eyes and ears (`see.py`: /api/see and /api/hear, plan 420) mounted on the face's own server
   · a "Get the Android app" entry in the settings, with the newest build and, inside the app, its own version
+  · the wake (`wake.js`): a new line in an arm's room is announced to her, and she reads it
 
 Every edit is a no-op if already applied, so it can run after every fetch.
 """
@@ -698,6 +699,15 @@ def patch_main() -> None:
         s = s.replace("    instructions: settings.instructions,\n", "    instructions: withNow(settings.instructions),\n", 1)
         s = s.replace("client.updateSession({ voice: settings.voice, instructions: settings.instructions });",
                       "client.updateSession({ voice: settings.voice, instructions: withNow(settings.instructions) });", 1)
+    # 2026-12-15: a message for her wakes her (patch/wake.js); a turn the wake starts may only read
+    if "rodd: wake" not in s:
+        s = s.replace('import { roddWhy,', 'import { startWake } from "./wake.js";\nimport { roddWhy,', 1)
+        s = s.replace("body: JSON.stringify({ name, arguments: args }),",
+                      "body: JSON.stringify({ name, arguments: args, woken: roddWake.woken() }),", 1)
+        s = s.replace("loadHouseTools();\n",
+                      "loadHouseTools();\n"
+                      "// rodd: wake\n"
+                      "const roddWake = startWake({ toolbox: TOOLBOX, getClient: () => client, say: (t) => setCaption(t, \"muted\") });\n", 1)
     s = s.replace('role === "user" ? "You" : "Assistant"', 'role === "user" ? "Allfather" : "Nanna"')
     s = s.replace("camera_snapshot: raw.camera_snapshot ?? true", "camera_snapshot: raw.camera_snapshot ?? true")
     # 2026-12-06: one window holds ONE session. Measured 2026-12-05: one window held two realtime sockets to the
@@ -846,7 +856,7 @@ def main() -> int:
     if not (UI / "index.html").is_file():
         print(f"patch-ui: no UI at {UI} — run setup.sh first", file=sys.stderr)
         return 2
-    for name in ("house.css", "ember.js", "why.js", "see.py", "keep.js"):
+    for name in ("house.css", "ember.js", "why.js", "see.py", "keep.js", "wake.js"):
         shutil.copy2(HERE / name, UI / name)
     # the phone's Skydive door runs the shared core (plan 433); the desktop half gives it the road config
     shutil.copytree(HERE.parent / "skydive", UI / "skydive", dirs_exist_ok=True)
