@@ -118,6 +118,13 @@ export const RETRY_DELAYS_MS = [800, 2200, 4000]; // the last attempt starts bef
 // socket — seconds, not milliseconds — so a busy seat is knocked on patiently instead of three times in five seconds
 export const SEAT_DELAYS_MS = [3000, 8000, 15000];
 export const START_WAIT_MS = 120000, START_POLL_MS = 2000;
+// 2026-12-15: three tries in five seconds was the whole of it, so one lost line (a phone changing network, an
+// engine woken from idle) fell to "could not be re-opened" for good. After the quick knocks the window keeps
+// knocking, slower and slower, for ten minutes. Only a loss of the LINE or the engine is waited out this way:
+// a refused key or a refused microphone still ends at once.
+export const SLOW_CAUSES = new Set(["line-dropped", "engine-down", "engine-starting", "seat-busy"]);
+export const SLOW_DELAYS_MS = [5000, 10000, 20000, 30000];   // then 30 s each, until the budget is spent
+export const RECONNECT_BUDGET_MS = 600000;
 
 /** what was lost, in words: the window used to say "Microphone stream" for every cause, even an engine still starting */
 export function lostWhat(cause) {
@@ -179,6 +186,19 @@ export async function recover(o) {
       try { await o.restart(); } catch { failedThisTry = true; }
       await sleep(300);
       if (!failedThisTry) { reopenedAt = clock(now()); break; }
+    }
+    // the slow phase: keep knocking with a growing wait, saying so, until the budget is spent
+    if (!reopenedAt && SLOW_CAUSES.has(o.why.cause)) {
+      const budget = o.budgetMs ?? RECONNECT_BUDGET_MS;
+      for (let i = 0; now() - lostD < budget; i += 1) {
+        const wait = SLOW_DELAYS_MS[Math.min(i, SLOW_DELAYS_MS.length - 1)];
+        o.say(`${what} lost at ${lostAt} — still trying to re-open it (attempt ${tries + 1}, next in ${Math.round(wait / 1000)} s).`, "muted");
+        await sleep(wait); tries += 1;
+        failedThisTry = false;
+        try { await o.restart(); } catch { failedThisTry = true; }
+        await sleep(300);
+        if (!failedThisTry) { reopenedAt = clock(now()); break; }
+      }
     }
   } finally { recovering = false; }
   const said = o.why.cause === "engine-starting"

@@ -40,7 +40,17 @@ chk(ex({ name: "NotFoundError" }, { inputs: 0 }).cause === "no-input", "rule 1: 
   const ok = await recover({ err: 1, why: ex({ type: "close" }, { engine_up: true }),
     restart: async () => { n += 1; noteFatalDuringRecovery(); }, say: (t) => said.push(t),
     post: async (r) => posted.push(r), sleep: c.sleep, now: c.now });
-  chk(!ok && n === 3 && posted.length === 1 && /could not be re-opened/.test(said[0]), "a stream that never returns: 3 tries, said plainly, one record, no endless loop");
+  chk(!ok && n > 3 && c.at() >= 600000 && c.at() < 700000 && posted.length === 1 && /could not be re-opened/.test(said.at(-1)),
+    `a stream that never returns: knocked ${n} times over ${Math.round(c.at() / 1000)} s with growing waits, said plainly at the end, one record, no endless loop`);
+}
+{ // the line is lost and the engine comes back MINUTES later (idle-stopped, woken): re-opened by itself, still one record
+  const c = vclock(); let n = 0; const said = [], posted = [];
+  const ok = await recover({ err: 1, why: ex({ type: "close" }, { engine_up: true }),
+    restart: async () => { n += 1; if (c.at() < 90000) noteFatalDuringRecovery(); }, say: (t) => said.push(t),
+    post: async (r) => posted.push(r), sleep: c.sleep, now: c.now });
+  chk(ok && n > 3 && c.at() >= 90000 && posted.length === 1 && posted[0].reopened_at && /re-opened at/.test(said.at(-1)),
+    `a line lost for 90 s comes back by itself on try ${n} (${Math.round(c.at() / 1000)} s), said with the time, one record`);
+  chk(said.some((t) => /still trying to re-open/.test(t)), "while it waits the window says it is still trying");
 }
 { let n = 0;
   const ok = await recover({ err: 1, why: ex(new Error("401 Unauthorized"), {}), restart: async () => { n += 1; }, say() {}, sleep: async () => {} });
@@ -64,7 +74,7 @@ chk(ex({ type: "error" }, { engine_up: false, engine_starting: true }).cause ===
   const ok = await recover({ err: 1, why: ex(1, { engine_up: false, engine_starting: true }),
     probe: async () => ({ engine_up: false, engine_starting: true }),
     restart: async () => { n += 1; noteFatalDuringRecovery(); }, say: (t) => said.push(t), sleep: c.sleep, now: c.now });
-  chk(!ok && n === 3 && c.at() <= 130000 && /never answered/.test(said.at(-1) || ""), `a start that never ends is bounded (${Math.round(c.at() / 1000)} s, ${n} knocks)`);
+  chk(!ok && n > 3 && c.at() <= 640000 && /never answered/.test(said.at(-1) || ""), `a start that never ends is bounded (ten minutes, then honest words) (${Math.round(c.at() / 1000)} s, ${n} knocks)`);
 }
 { // the one seat held: patient knocks, the second works, named as the seat
   const c = vclock(); let n = 0; const said = [];
