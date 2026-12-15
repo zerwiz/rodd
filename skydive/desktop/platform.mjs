@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { run } from './exec.mjs';
-import { focusedMonitor, popupBoxes, visibleWindows } from './hypr.mjs';
+import { focusedMonitor, hitsWindow, popupBoxes, visibleWindows } from './hypr.mjs';
 import { blankArgs, scrubFrame } from './ocr.mjs';
 import { createOverlay } from './overlay.mjs';
 import { createInput } from './input.mjs';
@@ -52,7 +52,7 @@ export function createDesktopPlatform({ pin, ymirHome, stateDir, config, exec = 
   // her own window holds the yes button: a hand that could press it would confirm itself
   async function onOwnWindow(action, screen) {
     const x = (action.x / 1000) * screen.width, y = (action.y / 1000) * screen.height;
-    return visibleWindows(await hypr('clients'), screen).some((w) => /ymir-rodd/i.test(w.app) && x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h);
+    return hitsWindow(await hypr('clients'), screen, x, y, /ymir-rodd/i);
   }
 
   return {

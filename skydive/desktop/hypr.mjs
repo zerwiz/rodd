@@ -34,3 +34,12 @@ export function popupBoxes(layers, monitor, count) {
     return [{ x: l.x - monitor.x, y: l.y - monitor.y, w: l.w, h }];
   });
 }
+
+/** Would a click at (x, y) land on a window of class `own`? A fullscreen window of another app hides it. */
+export function hitsWindow(clients, monitor, x, y, own) {
+  const shown = new Set(monitor.workspaces);
+  const here = clients.filter((c) => c.mapped !== false && !c.hidden && shown.has(c.workspace?.id));
+  const full = here.find((c) => c.fullscreen >= 2);
+  if (full) return own.test(full.class || '');
+  return visibleWindows(here, monitor).some((w) => own.test(w.app) && x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h);
+}

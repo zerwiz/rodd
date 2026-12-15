@@ -11,7 +11,7 @@ import { checkWalls, judgeText } from '../skydive/core/walls.mjs';
 import { ask } from '../skydive/core/model.mjs';
 import { Skydive } from '../skydive/core/session.mjs';
 import { runTool, TOOL_DEFS } from '../skydive/core/tools.mjs';
-import { focusedMonitor, popupBoxes, visibleWindows } from '../skydive/desktop/hypr.mjs';
+import { focusedMonitor, hitsWindow, popupBoxes, visibleWindows } from '../skydive/desktop/hypr.mjs';
 import { createOverlay, overlayPayload } from '../skydive/desktop/overlay.mjs';
 import { createDesktopPlatform } from '../skydive/desktop/platform.mjs';
 import { parseTsv, scrubFrame } from '../skydive/desktop/ocr.mjs';
@@ -306,4 +306,12 @@ test('the hands: global coordinates, key chords, and nothing but the three tools
   assert.ok(calls.some((c) => c[0] === 'ydotool' && c[1] === 'click'));
   assert.equal(await input.userMoved(), false);
   input.close();
+});
+
+test('her own window is never clicked, unless another one covers it fullscreen', () => {
+  const m = { name: 'B', x: 0, y: 0, width: 800, height: 600, workspaces: [1] };
+  const own = { class: 'ymir-rodd', mapped: true, workspace: { id: 1 }, at: [0, 0], size: [400, 600], fullscreen: 0 };
+  assert.equal(hitsWindow([own], m, 10, 10, /ymir-rodd/), true);
+  assert.equal(hitsWindow([own], m, 500, 10, /ymir-rodd/), false);
+  assert.equal(hitsWindow([own, { class: 'app', workspace: { id: 1 }, fullscreen: 2 }], m, 10, 10, /ymir-rodd/), false);
 });
