@@ -40,6 +40,12 @@ public class SetupActivity extends Activity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);      // the boot notice tapped while this screen is already up
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         if (getIntent().getBooleanExtra(EXTRA_START, false)) {

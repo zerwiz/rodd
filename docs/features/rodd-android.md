@@ -29,7 +29,7 @@ old one.
   as a meeting in your home and noted in the well. Tell the others that you record.
 - **See and point.** *Let her see* (in the notification; Android asks each time). Ask "where do I turn on dark
   mode?" and she draws on the screen. Pictures are held in memory and leave only when you ask.
-- **Act.** When she proposes steps, say "do it". A step that would send, delete or pay needs one spoken "yes".
+- **Act.** After a question about the screen, say "do it": she takes one visible step at a time. A step that would send, delete or pay needs one spoken "yes".
   She never signs in. "Stop", or volume down while her marks show, stops her.
 - **Rödd Talk.** *Floating microphone* keeps a microphone on screen; with no text field, the words are copied.
 - **Left alone:** banking, payment, password and authenticator apps (add your own), password fields, sign-in

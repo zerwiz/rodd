@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 import java.util.Properties
 
 plugins {
@@ -113,8 +114,8 @@ val fetchWakeModel by tasks.registering {
     outputs.file(wakeZip)
     doLast {
         val zip = wakeZip.get().asFile
-        fun sha() = java.security.MessageDigest.getInstance("SHA-256")
-            .digest(zip.readBytes()).joinToString("") { "%02x".format(it) }
+        fun sha(): String = MessageDigest.getInstance("SHA-256")
+            .digest(zip.readBytes()).joinToString("") { b -> "%02x".format(b) }
         if (!zip.isFile || sha() != wakeSha) {
             zip.parentFile.mkdirs()
             uri("https://alphacephei.com/vosk/models/$wakeModel.zip").toURL().openStream().use { input ->

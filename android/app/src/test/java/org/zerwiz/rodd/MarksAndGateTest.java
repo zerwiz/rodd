@@ -1,9 +1,13 @@
 package org.zerwiz.rodd;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.json.JSONArray;
+import org.json.JSONObject;
 import org.junit.Test;
 
 import java.util.List;
@@ -21,28 +25,24 @@ public class MarksAndGateTest {
         assertEquals(500, Marks.grid(540, 1080));
     }
 
-    private static List<Marks.Action> click() throws Exception {
-        return Marks.actions(new JSONArray("[{\"do\":\"click\",\"x\":10,\"y\":10,\"label\":\"Send\"},{\"do\":\"rm\"}]"));
-    }
-
     @Test
-    public void nothingRunsUntilDoItAndARiskyOneNeedsOneYes() throws Exception {
+    public void nothingRunsUntilDoItAndARiskyStepWaitsForHisYes() throws Exception {
+        Marks.Action step = Marks.action(new JSONObject("{\"do\":\"click\",\"x\":10,\"y\":10}"));
+        assertNull(Marks.action(new JSONObject("{\"do\":\"rm\"}")));
         Gate g = new Gate();
-        g.hold(click(), 0);
-        assertTrue(g.word(Voice.Command.YES, "", 1).isEmpty());
-        assertEquals(1, g.word(Voice.Command.DO_IT, "", 2).size());
-        assertTrue(g.word(Voice.Command.DO_IT, "", 3).isEmpty());
-
-        g.hold(click(), 0);
-        assertTrue(g.word(Voice.Command.DO_IT, "send", 1).isEmpty());
-        assertTrue(g.awaitingYes());
-        assertEquals(1, g.word(Voice.Command.YES, "", 2).size());
-
-        g.hold(click(), 0);
+        assertEquals(Gate.Go.NOTHING, g.word(Voice.Command.DO_IT, 0));
+        g.asked("turn on dark theme", 0);
+        assertEquals(Gate.Go.NOTHING, g.word(Voice.Command.YES, 1));
+        assertEquals(Gate.Go.START, g.word(Voice.Command.DO_IT, 2));
+        g.hold(step, 3);
+        assertFalse(g.approved());
+        assertEquals(Gate.Go.APPROVED, g.word(Voice.Command.YES, 4));
+        assertTrue(g.approved());
+        assertNotNull(g.take());
         g.clear();
-        assertTrue(g.word(Voice.Command.DO_IT, "", 1).isEmpty());
-        g.hold(click(), 0);
-        assertTrue(g.word(Voice.Command.DO_IT, "", Gate.TTL_MS + 1).isEmpty());
+        assertEquals(Gate.Go.NOTHING, g.word(Voice.Command.DO_IT, 5));
+        g.asked("x", 0);
+        assertEquals(Gate.Go.NOTHING, g.word(Voice.Command.DO_IT, Gate.TTL_MS));
     }
 
     @Test

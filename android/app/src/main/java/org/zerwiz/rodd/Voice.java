@@ -18,13 +18,16 @@ final class Voice {
     enum Command { NONE, WAKE, SLEEP, STOP_LISTENING, STOP, RECORD, STOP_RECORD, DO_IT, YES }
 
     /**
-     * Phrases for the on-device recogniser. "Vár" is not in the small English model's words, so it is spelled
-     * as the model can hear it: "var", "war". "[unk]" takes everything else.
+     * The on-device recogniser's phrases: skydive/core/wake.mjs's GRAMMAR, plus "stop" so the phone stops without
+     * the network (a test compares the two). "Vár" is not in the small English model, so it is heard as these
+     * words; the decoys give "hey there" somewhere else to go.
      */
     static final String[] GRAMMAR = {
-            "hey var", "hey war", "hay var",
-            "var go to sleep", "war go to sleep", "go to sleep",
-            "var stop listening", "war stop listening", "stop listening",
+            "hey var", "hey war",
+            "var go to sleep", "var stop listening", "war go to sleep", "war stop listening",
+            "bar go to sleep", "bar stop listening",
+            "hey there", "hey bob", "hey what", "hey where", "hey man", "hey", "there", "var", "were", "where",
+            "very", "their", "far", "car",
             "stop", "[unk]"
     };
 
@@ -51,17 +54,21 @@ final class Voice {
         if (body.matches("(?:record this|start recording|spela in (?:det har|detta))")) return Command.RECORD;
         if (body.matches("(?:stop|stop it|stoppa|avbryt|cancel)")) return Command.STOP;
         if (body.matches("(?:do it|yes do it|gor det|ja gor det)")) return Command.DO_IT;
-        if (body.matches("(?:yes|yes please|confirm|ja|ja tack)")) return Command.YES;
+        if (body.matches("(?:yes|yeah|yep|yes please|yes do that|go ahead|confirm|confirmed|ja|japp|ja tack|kor)")) return Command.YES;
         // "hey var, what is this": the wake word opened the phrase, the rest is for her
         return named && (t.startsWith("hey ") || t.startsWith("hay ") || t.startsWith("hej ")) ? Command.WAKE : Command.NONE;
     }
 
-    /**
-     * What the on-device recogniser heard. A phrase with anything else around it ("[unk]") commands nothing:
-     * "hey, what is for dinner" half-matches the wake word, so she wakes only when the phrase stands alone.
-     */
-    static Command onDevice(String heard) {
-        return heard == null || heard.contains("unk") ? Command.NONE : command(heard);
+    private static final String HEARD = "(?:var|war|bar)";
+
+    /** wake.mjs's classify: what a finished utterance asks for. A wake is the phrase and nothing else. */
+    static Command onDevice(String heard, double confidence) {
+        String said = heard == null ? "" : heard.trim();
+        if (confidence < 0.5) return Command.NONE;
+        if (said.matches(".*\\b" + HEARD + " go to sleep\\b.*")) return Command.SLEEP;
+        if (said.matches(".*\\b" + HEARD + " stop listening\\b.*")) return Command.STOP_LISTENING;
+        if (said.equals("stop")) return Command.STOP;
+        return said.matches("hey " + HEARD) ? Command.WAKE : Command.NONE;
     }
 
     /** What is left of a phrase after the wake word, so "Hey Vár, what is this" is asked in one breath. */

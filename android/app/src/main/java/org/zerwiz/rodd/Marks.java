@@ -16,7 +16,6 @@ final class Marks {
 
     static final int GRID = 1000;
     static final int MAX = 12;
-    static final int MAX_ACTIONS = 8;
 
     /** A box or arrow (x1..y2), or a label (x1,y1 with text). */
     static final class Mark {
@@ -28,12 +27,14 @@ final class Marks {
         }
     }
 
-    /** click, type, key or scroll. */
+    /** One step: click, type, key or scroll, as core/actions.mjs cleans it. */
     static final class Action {
         final String what, text, label, risk;
         final int x, y, dy;
-        Action(String what, int x, int y, int dy, String text, String label, String risk) {
-            this.what = what; this.x = x; this.y = y; this.dy = dy; this.text = text; this.label = label; this.risk = risk;
+        final JSONObject raw;       // goes back to the model as the history of steps taken
+        Action(JSONObject raw, String what, int x, int y, int dy, String text, String label, String risk) {
+            this.raw = raw; this.what = what; this.x = x; this.y = y; this.dy = dy;
+            this.text = text; this.label = label; this.risk = risk;
         }
     }
 
@@ -73,26 +74,21 @@ final class Marks {
         return out;
     }
 
-    static List<Action> actions(JSONArray list) {
-        List<Action> out = new ArrayList<>();
-        for (int i = 0; list != null && i < list.length() && out.size() < MAX_ACTIONS; i++) {
-            JSONObject o = list.optJSONObject(i);
-            if (o == null) continue;
-            String what = o.optString("do");
-            int x = num(o, "x"), y = num(o, "y");
-            String text = o.optString("text", o.optString("keys", ""));
-            int dy = Math.max(-10, Math.min(10, o.optInt("dy", 0)));
-            boolean ok = "click".equals(what) && x >= 0 && y >= 0
-                    || "type".equals(what) && !text.isEmpty()
-                    || "key".equals(what) && !text.isEmpty()
-                    || "scroll".equals(what) && dy != 0;
-            if (ok) {
-                out.add(new Action(what, x < 0 ? GRID / 2 : x, y < 0 ? GRID / 2 : y, dy,
-                        text.length() > 2000 ? text.substring(0, 2000) : text,
-                        clean(o.optString("label"), 80), o.optString("risk", "")));
-            }
-        }
-        return out;
+    /** The host's one step, checked again on the phone, or null. */
+    static Action action(JSONObject o) {
+        if (o == null) return null;
+        String what = o.optString("do");
+        int x = num(o, "x"), y = num(o, "y");
+        String text = o.optString("text", o.optString("keys", ""));
+        int dy = Math.max(-10, Math.min(10, o.optInt("dy", 0)));
+        boolean ok = "click".equals(what) && x >= 0 && y >= 0
+                || "type".equals(what) && !text.isEmpty()
+                || "key".equals(what) && !text.isEmpty()
+                || "scroll".equals(what) && dy != 0;
+        if (!ok) return null;
+        return new Action(o, what, x < 0 ? GRID / 2 : x, y < 0 ? GRID / 2 : y, dy,
+                text.length() > 500 ? text.substring(0, 500) : text,
+                clean(o.optString("label"), 80), o.optString("risk", ""));
     }
 
     static int px(int grid, int size) {

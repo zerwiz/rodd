@@ -1,31 +1,38 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { answer } from '../skydive/door.mjs';
-import { cleanActions } from '../skydive/core/actions.mjs';
+import { GRAMMAR } from '../skydive/core/wake.mjs';
 
 const context = { windows: [{ app: 'com.android.settings', title: 'Settings' }], active: { app: 'com.android.settings', title: 'Settings' },
   passwordFocused: false, tree: 'button "Dark theme" at 500,300' };
+const frame = { mime: 'image/jpeg', data: 'eA==', width: 1, height: 1 };
 const roads = [{ name: 't', baseUrl: 'http://example.invalid/v1', model: 'm' }];
-const reply = (content) => async () => ({ ok: true, json: async () => ({ choices: [{ message: { content } }] }) });
+const reply = (content) => ({ ok: true, json: async () => ({ choices: [{ message: { content } }] }) });
 
-test('a question comes back with cleaned marks and actions, and the tree reaches the model', async () => {
+test('an acting request comes back as one cleaned step, and the tree reaches the model', async () => {
   let sent;
-  const fetchImpl = async (url, opts) => { sent = JSON.parse(opts.body); return reply(
-    'Sure: {"answer":"There.","marks":[{"type":"box","x1":1,"y1":1,"x2":20,"y2":20}],"actions":[{"do":"click","x":500,"y":300},{"do":"exec"}]}')(); };
-  const out = await answer({ question: 'turn on dark theme', context, lang: 'en' }, { roads, fetchImpl });
-  assert.equal(out.marks.length, 1);
-  assert.deepEqual(out.actions.map((a) => a.do), ['click']);
-  assert.match(JSON.stringify(sent.messages), /Dark theme/);
-  assert.doesNotMatch(JSON.stringify(sent.messages), /image_url/);
+  const fetchImpl = async (url, opts) => { sent = opts.body; return reply('{"answer":"Tapping.","action":{"do":"click","x":500,"y":300,"risk":""}}'); };
+  const out = await answer({ question: 'turn on dark theme', context, frame, act: true }, { roads, fetchImpl });
+  assert.equal(out.done, false);
+  assert.equal(out.action.do, 'click');
+  assert.match(sent, /Dark theme/);
 });
 
 test('a wall refuses before any model is asked', async () => {
   const fetchImpl = async () => { throw new Error('must not be asked'); };
-  const out = await answer({ question: 'x', context: { ...context, passwordFocused: true } }, { roads, fetchImpl });
+  const out = await answer({ question: 'x', context: { ...context, passwordFocused: true }, frame }, { roads, fetchImpl });
   assert.equal(out.refused, 'password');
-  assert.equal((await answer({ question: 'x' }, { roads, fetchImpl })).refused, 'unknown');
+  assert.equal((await answer({ question: 'x', frame }, { roads, fetchImpl })).refused, 'unknown');
 });
 
-test('an unknown risk is treated as outside', () => {
-  assert.equal(cleanActions([{ do: 'click', x: 1, y: 1, risk: 'boom' }])[0].risk, 'outside');
+test('no picture, no model', async () => {
+  await assert.rejects(answer({ question: 'x', context }, { roads }), /picture/);
+});
+
+test('the phone hears the same wake grammar as the desk, plus "stop"', () => {
+  const java = readFileSync(new URL('../android/app/src/main/java/org/zerwiz/rodd/Voice.java', import.meta.url), 'utf8');
+  const list = java.match(/GRAMMAR = \{([\s\S]*?)\};/)[1];
+  const words = [...list.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual([...words].sort(), [...GRAMMAR, 'stop'].sort());
 });

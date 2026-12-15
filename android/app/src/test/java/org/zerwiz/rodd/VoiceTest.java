@@ -6,23 +6,26 @@ import static org.junit.Assert.assertNull;
 import org.junit.Test;
 
 public class VoiceTest {
+    private static Voice.Command heard(String text) {
+        return Voice.onDevice(text, 1);
+    }
+
     @Test
     public void wakesOnlyWhenThePhraseStandsAlone() {
-        assertEquals(Voice.Command.WAKE, Voice.onDevice("hey var"));
-        assertEquals(Voice.Command.WAKE, Voice.onDevice("hey war"));
-        // what the recogniser really returned for ordinary sentences, measured 2026-12-15
-        assertEquals(Voice.Command.NONE, Voice.onDevice("hey war [unk]"));
-        assertEquals(Voice.Command.NONE, Voice.onDevice("hey var hey [unk]"));
-        assertEquals(Voice.Command.NONE, Voice.onDevice("[unk] to go to sleep [unk]"));
-        assertEquals(Voice.Command.NONE, Voice.onDevice("[unk]"));
-        assertEquals(Voice.Command.NONE, Voice.onDevice("var"));
+        assertEquals(Voice.Command.WAKE, heard("hey var"));
+        assertEquals(Voice.Command.WAKE, heard("hey war"));
+        assertEquals(Voice.Command.WAKE, heard("hey bar"));
+        assertEquals(Voice.Command.NONE, heard("hey war [unk]"));
+        assertEquals(Voice.Command.NONE, heard("hey there"));
+        assertEquals(Voice.Command.NONE, heard("var"));
+        assertEquals(Voice.Command.NONE, Voice.onDevice("hey var", 0.4));
     }
 
     @Test
     public void sleepStopAndTheWrittenForms() {
-        assertEquals(Voice.Command.SLEEP, Voice.onDevice("var go to sleep"));
-        assertEquals(Voice.Command.STOP_LISTENING, Voice.onDevice("war stop listening"));
-        assertEquals(Voice.Command.STOP, Voice.onDevice("stop"));
+        assertEquals(Voice.Command.SLEEP, heard("var go to sleep"));
+        assertEquals(Voice.Command.STOP_LISTENING, heard("war stop listening"));
+        assertEquals(Voice.Command.STOP, heard("stop"));
         assertEquals(Voice.Command.SLEEP, Voice.command("Vár, go to sleep."));
         assertEquals(Voice.Command.RECORD, Voice.command("Record this."));
         assertEquals(Voice.Command.STOP_RECORD, Voice.command("Stop recording"));

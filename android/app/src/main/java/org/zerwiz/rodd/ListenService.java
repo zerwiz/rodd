@@ -152,6 +152,8 @@ public class ListenService extends Service {
                 return START_NOT_STICKY;
             default: to(Voice.State.ASLEEP);
         }
+        foreground();       // the notice as it is now: an update just after the first post can be dropped
+        getSystemService(NotificationManager.class).cancel(46);     // the boot's "not listening yet"
         return START_STICKY;
     }
 
@@ -249,6 +251,7 @@ public class ListenService extends Service {
         try {
             if (model == null) model = new Model(unpack().getAbsolutePath());
             words = new Recognizer(model, 16000f, new JSONArray(java.util.Arrays.asList(Voice.GRAMMAR)).toString());
+            words.setWords(true);
             Vad vad = new Vad();
             short[] frame = new short[Vad.FRAME];
             ArrayDeque<short[]> preroll = new ArrayDeque<>();
@@ -297,12 +300,14 @@ public class ListenService extends Service {
                     main.post(this::hush);
                 }
                 if (edge == Vad.Edge.END) {
-                    final String heard = new JSONObject(words.getFinalResult()).optString("text");
+                    final JSONObject result = new JSONObject(words.getFinalResult());
+                    final String heard = result.optString("text");
+                    final double sure = confidence(result.optJSONArray("result"));
                     final byte[] pcm = phrase.toByteArray();
                     final int loudness = vad.loudness();
                     final boolean hers = own;
                     phrase = null;
-                    main.post(() -> { if (ear == me) heard(heard, pcm, loudness, hers); });
+                    main.post(() -> { if (ear == me) heard(heard, sure, pcm, loudness, hers); });
                 }
             }
         } catch (IOException | JSONException | RuntimeException | UnsatisfiedLinkError e) {
@@ -320,6 +325,14 @@ public class ListenService extends Service {
             if (mic != null) { try { mic.stop(); } catch (RuntimeException ignored) { } mic.release(); }
             if (words != null) words.close();
         }
+    }
+
+    /** The mean of the recogniser's word confidences; 1 when it gives none. */
+    private static double confidence(JSONArray words) {
+        if (words == null || words.length() == 0) return 1;
+        double sum = 0;
+        for (int i = 0; i < words.length(); i++) sum += words.optJSONObject(i).optDouble("conf", 1);
+        return sum / words.length();
     }
 
     /** The speech model ships in the APK and is unpacked once: the recogniser reads real files. */
@@ -355,8 +368,8 @@ public class ListenService extends Service {
         speaking = false;
     }
 
-    private void heard(String onDevice, byte[] pcm, int loudness, boolean herOwn) {
-        Voice.Command c = Voice.onDevice(onDevice);
+    private void heard(String onDevice, double sure, byte[] pcm, int loudness, boolean herOwn) {
+        Voice.Command c = Voice.onDevice(onDevice, sure);
         if (c == Voice.Command.STOP) { hush(); return; }
         if (herOwn) return;          // her own voice comes back through the microphone
         if (c == Voice.Command.STOP_LISTENING) { stopEverything(); return; }

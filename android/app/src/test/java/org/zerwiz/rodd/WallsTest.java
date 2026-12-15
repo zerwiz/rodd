@@ -37,13 +37,20 @@ public class WallsTest {
         assertNull(Walls.refuse("com.android.settings", "Settings", Arrays.asList("Display", "Dark theme"), false, false, ""));
     }
 
+    private static Marks.Action step(String what, String text, String label, String risk) {
+        return new Marks.Action(null, what, 1, 1, 1, text, label, risk);
+    }
+
     @Test
     public void theRiskIsJudgedOnThePhone() {
-        assertEquals("send", Walls.risk("Send", ""));
-        assertEquals("delete", Walls.risk("Ta bort", ""));
-        assertEquals("pay", Walls.risk("Pay now", ""));
-        assertEquals("signin", Walls.risk("Sign in with a key", "send"));
-        assertEquals("", Walls.risk("Dark theme", null));
+        Marks.Action tap = step("click", "", "", "");
+        assertEquals("send", Walls.risk(tap, "Send", "", "com.example"));
+        assertEquals("delete", Walls.risk(tap, "Ta bort", "", "com.example"));
+        assertEquals("pay", Walls.risk(tap, "Köp", "", "com.example"));
+        assertEquals("signin", Walls.risk(step("click", "", "", "send"), "Sign in with a key", "", "com.example"));
+        assertEquals("delete", Walls.risk(tap, "OK", "delete the photo", "com.example"));
+        assertEquals("send", Walls.risk(step("key", "Return", "", ""), "", "", "com.google.android.apps.messaging"));
+        assertEquals("", Walls.risk(tap, "Dark theme", "turn on dark theme", "com.android.settings"));
         assertTrue(Walls.secretText("key " + "sk-" + "abcdefghijklmnopqrstuvwxyz"));
         assertFalse(Walls.secretText("Dark theme"));
     }

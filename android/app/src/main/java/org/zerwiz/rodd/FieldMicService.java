@@ -544,7 +544,7 @@ public class FieldMicService extends AccessibilityService {
                 return typeIntoFocused(a.text);
             case "key": {
                 String k = a.text.toLowerCase(java.util.Locale.ROOT);
-                if (k.equals("back") || k.equals("escape")) return performGlobalAction(GLOBAL_ACTION_BACK);
+                if (k.equals("escape") || k.equals("backspace") || k.equals("back")) return performGlobalAction(GLOBAL_ACTION_BACK);
                 if (k.equals("home")) return performGlobalAction(GLOBAL_ACTION_HOME);
                 AccessibilityNodeInfo f = findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
                 return (k.equals("return") || k.equals("enter")) && Build.VERSION.SDK_INT >= 30 && f != null

@@ -79,16 +79,38 @@ final class Walls {
         return form ? "This is a sign-in screen; that one is yours." : null;
     }
 
+    // core/actions.mjs's words, with "call" and "ring" added: on a phone a tap can ring somebody
+    private static final String[][] WORDS = {
+            { "pay", "pay|buy|purchase|order now|checkout|donate|transfer|betala|köp|beställ|swisha" },
+            { "delete", "delete|remove|erase|discard|format|wipe|reset|uninstall|empty (?:the )?(?:trash|bin)|radera|ta bort|töm|rensa" },
+            { "send", "send|post|publish|reply|submit|share|tweet|call|ring|skicka|publicera|svara|dela" },
+            { "signin", "sign[ -]?in|log[ -]?in|logga in|password|lösenord|authorize|grant access" },
+            { "outside", "merge|push|deploy|release|accept|agree|subscribe|install|invite|book" },
+    };
+    private static final Pattern MESSAGING = Pattern.compile(
+            "telegram|slack|discord|signal|whatsapp|messag|mms|\\.orca|teams|thunderbird|gmail|mail|outlook|chat",
+            Pattern.CASE_INSENSITIVE);
+
+    private static boolean says(String text, String words) {
+        return Pattern.compile("(?<![\\p{L}\\p{N}])(?:" + words + ")(?![\\p{L}\\p{N}])",
+                Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE).matcher(text).find();
+    }
+
     /**
-     * What a tap on a control would do, judged on the phone from the control's own words, whatever the model
-     * claimed: "signin" (never done), "delete", "pay", "send" (one spoken yes), or "".
+     * The risk of one step, judged on the phone from the model's word, the control's own words, the request and
+     * where it lands: "" is safe, "signin" is never done, anything else needs his yes.
      */
-    static String risk(String control, String claimed) {
-        String t = control == null ? "" : control;
-        if (any(SIGNIN, t) || "signin".equals(claimed)) return "signin";
-        if (t.matches("(?isu).*\\b(delete|remove|erase|discard|uninstall|reset|radera|ta bort|rensa)\\b.*")) return "delete";
-        if (t.matches("(?isu).*\\b(pay|buy|purchase|order|checkout|subscribe|transfer|betala|köp|beställ|swisha)\\b.*")) return "pay";
-        if (t.matches("(?isu).*\\b(send|post|publish|submit|reply|share|call|skicka|publicera|dela|ring|svara)\\b.*")) return "send";
-        return claimed == null ? "" : claimed;
+    static String risk(Marks.Action a, String control, String goal, String pkg) {
+        if ("scroll".equals(a.what)) return "";
+        String said = control + " " + a.label + " " + ("key".equals(a.what) ? a.text : "");
+        boolean presses = "click".equals(a.what) || "key".equals(a.what) && a.text.endsWith("Return");
+        for (String[] w : WORDS) {
+            if (says(said, w[1]) || a.risk.isEmpty() && presses && says(goal, w[1])) return w[0];
+        }
+        if (!a.risk.isEmpty()) return a.risk;
+        boolean messaging = pkg != null && MESSAGING.matcher(pkg).find();
+        if (messaging && "key".equals(a.what) && a.text.endsWith("Return")) return "send";
+        if (messaging && "type".equals(a.what) && a.text.contains("\n")) return "send";
+        return "";
     }
 }
