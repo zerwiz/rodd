@@ -657,27 +657,24 @@ def patch_main() -> None:
         s = s.replace("  client = c;\n  c.setMuted(micMuted || userAudioReplaying);",
                       "  client = c;\n  if (pttOn()) { micMuted = true; micBtn.classList.add(\"muted\"); }\n  c.setMuted(micMuted || userAudioReplaying);", 1)
         s = s.replace('stopBtn.addEventListener("click", async () => {', PTT_JS + '\nstopBtn.addEventListener("click", async () => {', 1)
-    # plan 275 (2026-11-12): one press of the orb is one session, kept as a memory when it ends
-    if "rodd: sessions" not in s:
-        s = s.replace("async function teardown() {",
-                      "// rodd: sessions — one press of the orb is one session; it is kept in the home when it ends\n"
-                      "let roddSession = null;\n"
-                      "function roddSessionStart() { roddSession = { id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), started: new Date().toISOString(), turns: [], seen: new Set() }; }\n"
-                      "function roddSessionLine(d) {\n"
-                      "  if (!roddSession || !d || d.partial || !String(d.text || '').trim()) return;\n"
-                      "  const key = (d.itemId || '') + '|' + d.text; if (roddSession.seen.has(key)) return; roddSession.seen.add(key);\n"
-                      "  roddSession.turns.push({ who: d.role === 'user' ? 'Allfather' : 'Nanna', text: String(d.text).trim(), at: new Date().toISOString() });\n"
-                      "}\n"
-                      "function roddSessionEnd() {\n"
-                      "  const sess = roddSession; roddSession = null;\n"
-                      "  if (!sess || !sess.turns.length) return;\n"
-                      "  const body = JSON.stringify({ id: sess.id, started: sess.started, ended: new Date().toISOString(), turns: sess.turns });\n"
-                      "  try { fetch(TOOLBOX + '/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }); } catch {}\n"
-                      "}\n"
-                      "window.addEventListener('beforeunload', roddSessionEnd);\n\n"
-                      "async function teardown() {\n  roddSessionEnd();", 1)
-        s = s.replace("    chat.onTranscript(d);\n", "    chat.onTranscript(d);\n    roddSessionLine(d);\n", 1)
-        s = s.replace("  client = c;\n", "  client = c;\n  roddSessionStart();\n", 1)
+    # plan 275 (2026-11-12): one press of the orb is one session, kept as a memory when it ends.
+    # plan 451 part 5: it is kept AS IT GOES, a lost line re-opens with its last turns, and an old one can be continued.
+    if "rodd: continue" not in s:
+        old = re.search(r"// rodd: sessions .*?window\.addEventListener\('beforeunload', roddSessionEnd\);\n", s, flags=re.S)
+        if old:   # a face built before plan 451: the old block gives way to the new one
+            s = s[:old.start()] + SESSIONS_JS + s[old.end():]
+        else:
+            s = s.replace("async function teardown() {", SESSIONS_JS + "\nasync function teardown() {", 1)
+        if "async function teardown() {\n  roddSessionEnd();" not in s:
+            s = s.replace("async function teardown() {", "async function teardown() {\n  roddSessionEnd();", 1)
+        s = s.replace('import { $, truncateError, DEBUG } from "./ui/dom.js";',
+                      'import { $, truncateError, DEBUG } from "./ui/dom.js";\n'
+                      'import { primeEvents, createRecord, addLine, payload as roddPayload, mountMenu, SAVE_EVERY_MS } from "./sessions.js";', 1)
+        if "    roddSessionLine(d);\n" not in s:
+            s = s.replace("    chat.onTranscript(d);\n", "    chat.onTranscript(d);\n    roddSessionLine(d);\n", 1)
+        if "  roddSessionStart();\n" not in s:
+            s = s.replace("  client = c;\n", "  client = c;\n  roddSessionStart();\n", 1)
+        s = s.replace("    await c.connect();\n  } catch (err) {", "    await c.connect();\n    roddSessionPrime(c);\n  } catch (err) {", 1)
     # plan 275 (2026-11-12): every session's brief carries the real date and time — she greeted him "good morning"
     # at eleven at night, because she was never told the time
     s = s.replace("    instructions: withNow(inputInstructions.value.trim() || DEFAULT_INSTRUCTIONS),",
@@ -692,7 +689,7 @@ def patch_main() -> None:
                       "  const h = d.getHours();\n"
                       "  const part = h < 5 || h >= 22 ? \"night\" : h < 12 ? \"morning\" : h < 18 ? \"afternoon\" : \"evening\";\n"
                       "  const when = d.toLocaleString(\"en-GB\", { weekday: \"long\", day: \"numeric\", month: \"long\", year: \"numeric\", hour: \"2-digit\", minute: \"2-digit\", timeZoneName: \"short\" });\n"
-                      "  return `Right now it is ${when} — ${part}. Use this for the time and the day; call the now tool if the conversation runs long.\\n\\n` + text;\n"
+                      "  return `Right now it is ${when} — ${part}. Use this for the time and the day; call the now tool if the conversation runs long.\\n\\n` + text + (typeof roddTalk !== \"undefined\" && roddTalk.brief ? \"\\n\\n\" + roddTalk.brief : \"\");\n"
                       "}\n\nconst STORAGE_KEYS = {", 1)
         # the time goes to the SESSION (at connect and on every update), never into the saved settings,
         # where it would freeze one stale time into his brief
@@ -780,6 +777,68 @@ ENGINE_LINE = """      case "ymir.engine": {
 """
 
 
+SESSIONS_JS = r"""// rodd: sessions — one press of the orb is one session, kept in the home AS IT GOES (plan 451 part 5)
+// rodd: continue — a lost line re-opens with its last turns; "Continue an old conversation" picks an old one
+var roddSession = null;
+var roddResume = null;      // the conversation this line continues: picked from the menu, or carried over a lost line
+var roddSaveTimer = 0;
+var roddByHand = false;     // Stop / Restart conversation: the next line is a NEW conversation
+var roddTalk = { host: "", brief: "" };   // the arm holder he has chosen to talk to (plan 451 part 6)
+const RODD_CARRY = "rodd.carry";
+const roddNow = () => new Date().toISOString();
+function roddCarried() { try { return JSON.parse(sessionStorage.getItem(RODD_CARRY) || "null"); } catch { return null; } }
+function roddSessionStart() {
+  roddResume = roddResume || roddCarried();
+  const resuming = roddResume && roddResume.turns && roddResume.turns.length ? roddResume : null;
+  roddSession = createRecord({ resume: resuming, uuid: () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), nowIso: roddNow });
+  if (resuming && !resuming.shown) {   // his earlier words go back in the history panel, so the page shows what the engine is told
+    resuming.shown = true;
+    for (const t of resuming.turns) { try { chat._appendHistMsg(t.who === "Allfather" ? "user" : "assistant", t.text, false); } catch {} }
+  }
+}
+function roddSessionSave() {
+  clearTimeout(roddSaveTimer);
+  if (!roddSession || !roddSession.turns.length) return;
+  const body = JSON.stringify(roddPayload(roddSession, roddNow));
+  try { fetch(TOOLBOX + '/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }); } catch {}
+}
+function roddSessionLine(d) {
+  if (!addLine(roddSession, d, roddNow)) return;
+  clearTimeout(roddSaveTimer);
+  roddSaveTimer = setTimeout(roddSessionSave, SAVE_EVERY_MS);
+}
+function roddSessionEnd() {
+  roddSessionSave();
+  const sess = roddSession; roddSession = null; roddResume = null;
+  // a line that was lost (not ended by hand) carries its record to the re-open; a stop begins afresh
+  try {
+    if (sess && sess.turns.length && !roddByHand) sessionStorage.setItem(RODD_CARRY, JSON.stringify({ id: sess.id, started: sess.started, title: sess.title, turns: sess.turns }));
+    else sessionStorage.removeItem(RODD_CARRY);
+  } catch {}
+  roddByHand = false;
+}
+function roddSessionPrime(c) {   // the engine is handed the last turns again: it answers with the conversation's context
+  const turns = roddSession && roddSession.turns;
+  if (!turns || !turns.length) return;
+  for (const e of primeEvents(turns)) { try { c._transport?.sendEvent(e); } catch {} }
+}
+function roddHandEnd() { roddByHand = true; try { sessionStorage.removeItem(RODD_CARRY); } catch {} }
+async function roddContinue(conversation) {   // "Continue an old conversation": end this line by hand, open the picked one
+  if (client) { roddHandEnd(); await teardown(); }
+  roddResume = conversation;
+  try { sessionStorage.removeItem(RODD_CARRY); } catch {}
+  document.getElementById("main-circle")?.click();
+}
+function roddMountMenu() {
+  mountMenu({ doc: document, toolbox: TOOLBOX, onContinue: roddContinue, onTalk: (state) => {
+    roddTalk = { host: state.host || "", brief: state.brief || "" };
+    try { client?.updateSession({ instructions: withNow(settings.instructions) }); } catch {}
+  } });
+}
+window.addEventListener('beforeunload', roddSessionEnd);
+"""
+
+
 def patch_client() -> None:
     p = UI / "s2s-realtime-client.js"
     s = p.read_text()
@@ -847,7 +906,8 @@ def patch_keep_main() -> None:
         ('stopBtn.addEventListener("click", async () => {\n  await teardown();',
          'stopBtn.addEventListener("click", async () => {\n  keeper.end();\n  await teardown();'),
         ('chat.renderEmptyState();\ninitGateArc();',
-         'chat.renderEmptyState();\nconst keeper = keepConversation();\nkeeper.restore();\ninitGateArc();'),
+         'chat.renderEmptyState();\nconst keeper = keepConversation();\nkeeper.restore();\n'
+         'const roddKeeperEnd = keeper.end; keeper.end = () => { roddKeeperEnd(); roddHandEnd(); };\nroddMountMenu();\ninitGateArc();'),
     ], "main.js")
     p.write_text(s)
 
@@ -856,7 +916,7 @@ def main() -> int:
     if not (UI / "index.html").is_file():
         print(f"patch-ui: no UI at {UI} — run setup.sh first", file=sys.stderr)
         return 2
-    for name in ("house.css", "ember.js", "why.js", "see.py", "keep.js", "wake.js"):
+    for name in ("house.css", "ember.js", "why.js", "see.py", "keep.js", "wake.js", "sessions.js"):
         shutil.copy2(HERE / name, UI / name)
     # the phone's Skydive door runs the shared core (plan 433); the desktop half gives it the road config
     shutil.copytree(HERE.parent / "skydive", UI / "skydive", dirs_exist_ok=True)
