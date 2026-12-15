@@ -21,6 +21,7 @@ export function createDesktopSkydive({ pin, env = process.env } = {}) {
   return {
     skydive,
     fleet,
+    wake: config.wake,
     defs: toolDefs(Object.keys(config.machines)),
     async tool(name, args = {}) {
       if (!TOOL_NAMES.includes(name)) return { output: `unknown tool ${name}` };

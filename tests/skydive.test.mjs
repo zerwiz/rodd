@@ -10,6 +10,7 @@ import { createInput, globalPoint, wtypeArgs } from '../skydive/desktop/input.mj
 import { createFleet, REMOTE } from '../skydive/desktop/fleet.mjs';
 import { sessionEnv } from '../skydive/desktop/cli.mjs';
 import { EventEmitter } from 'node:events';
+import { classify, next, GRAMMAR } from '../skydive/core/wake.mjs';
 import { checkWalls, judgeText } from '../skydive/core/walls.mjs';
 import { ask } from '../skydive/core/model.mjs';
 import { Skydive } from '../skydive/core/session.mjs';
@@ -372,4 +373,18 @@ test('an SSH run borrows the desktop session; bad machine entries are dropped', 
   fs.writeFileSync(path.join(dir, 'rodd', 'skydive.json'), JSON.stringify({ machines: { a: { ssh: 'host-a' }, b: { ssh: '-oProxyCommand=x' }, 'c d': { ssh: 'h' } } }));
   assert.deepEqual(Object.keys(loadConfig({ XDG_CONFIG_HOME: dir }).machines), ['a']);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('wake, sleep and off: the phrase alone wakes; from off only a tap brings her back', () => {
+  assert.equal(classify('hey var', 0.9), 'wake');
+  assert.equal(classify('hey var [unk]', 0.9), null);
+  assert.equal(classify('hey there', 1), null);
+  assert.equal(classify('hey var', 0.3), null);
+  assert.equal(classify('bar stop listening', 0.7), 'off');
+  assert.equal(classify('var go to sleep', 0.9), 'sleep');
+  assert.equal(next('asleep', 'wake'), 'awake');
+  assert.equal(next('awake', 'sleep'), 'asleep');
+  assert.equal(next('off', 'wake'), 'off');
+  assert.equal(next('off', 'tap'), 'asleep');
+  assert.ok(GRAMMAR.includes('[unk]'));
 });

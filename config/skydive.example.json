@@ -5,6 +5,7 @@
   ],
   "deny": ["a word that marks a private window"],
   "machines": { "another": { "ssh": "an-ssh-alias" } },
+  "wake": { "python": "/path/to/venv/bin/python", "model": "/path/to/vosk-model-small-en-us-0.15" },
   "ocr": true,
   "maxSide": 1568
 }

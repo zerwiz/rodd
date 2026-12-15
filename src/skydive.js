@@ -3,6 +3,7 @@
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { app, ipcMain } = require('electron');
+const { seatWake } = require('./wake');
 
 function supported(env = process.env) {
   return process.platform === 'linux' && !!env.HYPRLAND_INSTANCE_SIGNATURE;
@@ -43,6 +44,7 @@ async function seatSkydive(win, { pin, origin }) {
   win.webContents.on('before-input-event', (_e, input) => {
     if (input.type === 'keyDown' && input.key === 'Escape' && desk.skydive.on) desk.skydive.setMode(false);
   });
+  await seatWake(win, { config: desk.wake, pin, onSleep: () => desk.skydive.setMode(false) });
   app.on('before-quit', () => desk.close());
   win.on('closed', () => desk.close());
 }
