@@ -9,6 +9,8 @@ pinned tag into `ui/`, then runs this script, which applies the house's changes:
   · the Kokoro voice list (the engine's default is a Qwen3-TTS name our mouth cannot say)
   · the house's brief — who it is, which doors it has, what it may never claim
   · one hook that forwards tool calls to the house's toolbox
+  · the phone's eyes and ears (`see.py`: /api/see and /api/hear, plan 420) mounted on the face's own server
+  · a "Get the Android app" entry in the settings, with the newest build and, inside the app, its own version
 
 Every edit is a no-op if already applied, so it can run after every fetch.
 """
@@ -32,6 +34,9 @@ HOUSE_BRIEF = " ".join([
     "Before EVERY tool call, first say one short sentence of what you are about to do — 'Let me look at your to-do.',",
     "'One moment, I am reading your mail.' — and only then call the tool, so he is never left in silence while you work.",
     "He may call you Nanna, Rödd, Ymir or Imer — any of those is him addressing you.",
+    "When you have screen tools: skydive_mode on when asked to watch the screen, screen_look for what is there,",
+    "screen_point to show where something is, screen_do only when asked to do it, screen_stop at once when told to stop.",
+    "A risky step waits for their yes: ask it out loud, then screen_confirm. Say plainly when a wall refuses.",
     "You DO have hands in this window and you use them: search_home and read_home_file for his own",
     "notes, plans and files (his day and todo are life/personal/me/todo.md); read_mail for Gmail",
     "(scope inbox, sent, drafts or all); read_calendar for his day, calendar_respond to answer an",
@@ -396,6 +401,50 @@ RODD_MIND_JS = """  <!-- rodd: the mind — whose model answers, and where the k
 """
 
 
+ANDROID_APK = "https://github.com/zerwiz/rodd/releases/latest/download/rodd-android.apk"
+ANDROID_HTML = """            <div class="field" id="rodd-android">
+              <span class="field-head">Rödd on Android <span id="rodd-android-mine" class="field-value"></span></span>
+              <a id="rodd-android-get" class="btn wide" href="%s" target="_blank" rel="noopener">Get the Android app (.apk)</a>
+              <small id="rodd-android-note">Always the newest build<span id="rodd-android-latest"></span>. Open the file on the
+                phone to install it; the first time, allow your browser to install apps. A new build installs over the old one.</small>
+            </div>
+            <script>
+            /* rodd: the Android app (plan 420). The link always serves the newest build (every release carries the same
+               asset name). Inside the app, the app's own version stands beside it, so a newer build is plain to see. */
+            (function () {
+              var mine = window.RoddAndroid && window.RoddAndroid.version ? String(window.RoddAndroid.version()) : "";
+              var mineEl = document.getElementById("rodd-android-mine");
+              var latestEl = document.getElementById("rodd-android-latest");
+              var getEl = document.getElementById("rodd-android-get");
+              if (mine) mineEl.textContent = "this phone has " + mine;
+              function newer(a, b) {
+                var x = a.split("."), y = b.split(".");
+                for (var i = 0; i < Math.max(x.length, y.length); i++) {
+                  var d = (parseInt(x[i], 10) || 0) - (parseInt(y[i], 10) || 0);
+                  if (d) return d > 0;
+                }
+                return false;
+              }
+              fetch("https://api.github.com/repos/zerwiz/rodd/releases/latest", { credentials: "omit" })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (rel) {
+                  if (!rel || !rel.tag_name) return;
+                  var v = String(rel.tag_name).replace(/^android-/, "");
+                  latestEl.textContent = ": " + v;
+                  if (mine && newer(v, mine)) {
+                    mineEl.textContent = "this phone has " + mine + " — " + v + " is ready";
+                    getEl.textContent = "Update to " + v;
+                  } else if (mine) {
+                    mineEl.textContent = "this phone has " + mine + " — the newest";
+                  }
+                })
+                .catch(function () { /* the newest version is a courtesy; the link works without it */ });
+            })();
+            </script>
+""" % ANDROID_APK
+ANDROID_ANCHOR = '            <div class="field">\n              <button id="restart-conversation"'
+
+
 def patch_html() -> None:
     p = UI / "index.html"
     s = p.read_text()
@@ -433,6 +482,13 @@ def patch_html() -> None:
     else:
         s = s.replace('            <label class="field">\n              <span>Instructions</span>',
                       RODD_MIND_HTML, 1)
+    if 'id="rodd-android"' in s:
+        s = re.sub(r'            <div class="field" id="rodd-android">.*?            </script>\n',
+                   lambda _m: ANDROID_HTML, s, count=1, flags=re.S)
+    elif ANDROID_ANCHOR in s:
+        s = s.replace(ANDROID_ANCHOR, ANDROID_HTML + ANDROID_ANCHOR, 1)
+    else:
+        print("patch-ui: no settings anchor for the Android entry — the page shows no app link", file=sys.stderr)
     if "rodd: hide the camera" in s:
         s = re.sub(r"  <!-- rodd: hide the camera.*?</script>\n", lambda _m: HIDE_CAM, s, count=1, flags=re.S)
     else:
@@ -441,7 +497,61 @@ def patch_html() -> None:
         s = re.sub(r'  <!-- rodd: the mind.*?</script>\n', lambda _m: RODD_MIND_JS, s, count=1, flags=re.S)
     else:
         s = s.replace("</body>", RODD_MIND_JS + "</body>", 1)
+    if "rodd: skydive switch" in s:
+        s = re.sub(r"  <!-- rodd: skydive switch.*?</script>\n", lambda _m: SKYDIVE_HTML, s, count=1, flags=re.S)
+    else:
+        s = s.replace("</body>", SKYDIVE_HTML + "</body>", 1)
     p.write_text(s)
+
+
+SKYDIVE_JS = r"""
+// rodd: skydive — the screen tools live in the window's own process (skydive/), reached over its preload bridge;
+// in a plain browser there is no bridge and no screen tool.
+const SKYDIVE = window.roddSkydive || null;
+let SKYDIVE_TOOLS = [];
+if (SKYDIVE) SKYDIVE.defs().then((defs) => { SKYDIVE_TOOLS = defs || []; }).catch(() => {});
+"""
+
+SKYDIVE_RUN = (
+    '  // rodd: skydive run\n'
+    '  if (SKYDIVE && SKYDIVE_TOOLS.some((t) => t.name === name)) {\n'
+    '    setCaption(name === "screen_do" || name === "screen_confirm" ? "Doing it — say stop to stop…" : "Looking at your screen…", "muted");\n'
+    '    const seen = await SKYDIVE.tool(name, args).catch((err) => ({ output: `the screen tool failed: ${err}` }));\n'
+    '    setCaption("");\n'
+    '    return { output: seen.output };\n'
+    '  }\n'
+)
+
+SKYDIVE_HTML = """  <!-- rodd: skydive switch — the mode's state is always in sight while the screen can be looked at -->
+  <span id="rodd-skydive-ask" hidden><button type="button" data-yes="1">Yes, do that step</button><button type="button" data-yes="0">No, stop</button></span>
+  <button id="rodd-skydive" type="button" hidden aria-pressed="false" title="Let Nanna look at your screen, point, and act when you ask (Escape stops)">Skydive: off</button>
+  <style>
+    #rodd-skydive { position: fixed; left: 14px; bottom: 14px; z-index: 2147483000; font: 600 12px/1 var(--font, system-ui);
+      padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(201,151,63,.45); background: rgba(14,12,9,.85); color: #e8dcc4; cursor: pointer; }
+    #rodd-skydive[aria-pressed="true"] { background: #c9973f; color: #0e0c09; }
+    #rodd-skydive-ask { position: fixed; left: 14px; bottom: 52px; z-index: 2147483000; display: flex; gap: 8px; }
+    #rodd-skydive-ask[hidden] { display: none; }
+    #rodd-skydive-ask button { font: 600 13px/1 var(--font, system-ui); padding: 9px 14px; border-radius: 999px; border: 1px solid #c9973f; background: #0e0c09; color: #e8dcc4; cursor: pointer; }
+  </style>
+  <script>
+  (function () {
+    var api = window.roddSkydive, b = document.getElementById("rodd-skydive");
+    if (!api || !b) return;
+    function paint(s) {
+      b.hidden = !s.available;
+      b.setAttribute("aria-pressed", s.on ? "true" : "false");
+      b.textContent = s.on ? (s.busy ? "Skydive: looking…" : "Skydive: watching — click to stop") : "Skydive: off — click to watch";
+    }
+    var ask = document.getElementById("rodd-skydive-ask");
+    var paintMode = paint;
+    paint = function (s) { paintMode(s); ask.hidden = !s.asking; };
+    ask.addEventListener("click", function (e) { if (e.target.dataset.yes) api.answer(e.target.dataset.yes === "1"); });
+    api.onState(paint);
+    api.state().then(paint);
+    b.addEventListener("click", function () { api.tool("skydive_mode", { on: b.getAttribute("aria-pressed") !== "true" }); });
+  })();
+  </script>
+"""
 
 
 def patch_main() -> None:
@@ -476,6 +586,15 @@ def patch_main() -> None:
                       '    const house = await runHouseTool(name, args).catch((err) => ({ output: `the toolbox refused: ${err}` }));\n'
                       '    setCaption("");\n'
                       '    return { output: house.output };', 1)
+    # plan 433: Skydive mode — its tools join the session and run in the window's own process
+    if "rodd: skydive" not in s:
+        s = s.replace("const STORAGE_KEYS = {", SKYDIVE_JS + "\nconst STORAGE_KEYS = {", 1)
+        s = s.replace("  for (const t of HOUSE_TOOLS) defs.push(t);",
+                      "  for (const t of HOUSE_TOOLS) defs.push(t);\n  for (const t of SKYDIVE_TOOLS) defs.push(t);", 1)
+        s = s.replace('  if (!["camera_snapshot"].includes(name)) {', SKYDIVE_RUN + '  if (!["camera_snapshot"].includes(name)) {', 1)
+    if "SKYDIVE?.heard" not in s:
+        s = s.replace("    chat.onTranscript(d);\n",
+                      "    chat.onTranscript(d);\n    if (d && d.role === 'user') SKYDIVE?.heard(d.text, d.partial).catch(() => {});\n", 1)
     # plan 271: a failure is a sentence and one action, never `[object Event]`
     if "roddWhy" not in s:
         s = s.replace('import { $, truncateError, DEBUG } from "./ui/dom.js";',
@@ -610,24 +729,38 @@ async def _rodd_no_stale(request, call_next):
 '''
 
 
+SEE_MARK = "# rodd: the phone's eyes and ears"
+SEE = '''
+# rodd: the phone's eyes and ears (plan 420). /api/see holds the newest screen frame IN MEMORY and asks a mind that
+# can see; /api/hear turns a short recording into words. Both live in see.py beside this file and sit behind the
+# same hall login as the page. Mounted before the static files, so "/" never shadows them.
+from see import router as _rodd_see  # noqa: E402
+app.include_router(_rodd_see)
+'''
+
+
 def patch_server() -> None:
     p = UI / "server.py"
     s = p.read_text()
-    if NO_STALE_MARK in s:
-        return
     anchor = 'app = FastAPI(title="s2s-demo")\n'
     if anchor not in s:
         print("patch-ui: server.py has no FastAPI app line — the face may be served stale", file=sys.stderr)
         return
-    p.write_text(s.replace(anchor, anchor + NO_STALE, 1))
+    if NO_STALE_MARK not in s:
+        s = s.replace(anchor, anchor + NO_STALE, 1)
+    if SEE_MARK not in s:
+        s = s.replace(anchor, anchor + SEE, 1)
+    p.write_text(s)
 
 
 def main() -> int:
     if not (UI / "index.html").is_file():
         print(f"patch-ui: no UI at {UI} — run setup.sh first", file=sys.stderr)
         return 2
-    for name in ("house.css", "ember.js", "why.js"):
+    for name in ("house.css", "ember.js", "why.js", "see.py"):
         shutil.copy2(HERE / name, UI / name)
+    # the phone's Skydive door runs the shared core (plan 433); the desktop half gives it the road config
+    shutil.copytree(HERE.parent / "skydive", UI / "skydive", dirs_exist_ok=True)
     patch_html()
     patch_main()
     patch_server()

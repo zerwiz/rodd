@@ -19,3 +19,7 @@ ui/livekit/
 # the vendored UI is FETCHED by setup.sh at a pinned tag, never committed (RULES/39: no
 # addresses in this tree, and upstream ships its own server with ws:// strings in it)
 ui/
+
+# Python bytecode is never committed
+__pycache__/
+*.pyc

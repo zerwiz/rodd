@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The microphone on every text field (plan 420 phase 2). The service asks for the least it needs:
+  focus and text-selection events (to notice a text field), window changes (to move or hide the
+  bubble), and the window's content (to find the focused field and put the words into it).
+  Skydive mode (plan 433) adds gestures, so she can tap and scroll at his word, and key events, so the
+  volume-down key stops her while her marks are on the screen. Nothing else is done with a key.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/a11y_description"
+    android:summary="@string/a11y_summary"
+    android:accessibilityEventTypes="typeViewFocused|typeViewClicked|typeViewTextSelectionChanged|typeWindowStateChanged|typeWindowsChanged|typeViewScrolled"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows|flagReportViewIds|flagRequestFilterKeyEvents"
+    android:canPerformGestures="true"
+    android:canRequestFilterKeyEvents="true"
+    android:canRetrieveWindowContent="true"
+    android:notificationTimeout="80"
+    android:settingsActivity="org.zerwiz.rodd.SetupActivity" />

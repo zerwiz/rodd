@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Rödd phone shell. One activity, one WebView.
+
+  Permissions are the ones the built phases use and nothing more: the network, the microphone (his
+  voice to Rödd is the whole point of the app), audio settings for the route the speaker takes, and
+  the network state so an offline window can say so instead of spinning.
+
+  Phase 2 (the microphone on every text field) adds "display over other apps" for the bubble, and a
+  foreground service of type microphone, held only while the bubble listens. The accessibility
+  service is not a permission: he turns it on himself, in Settings.
+
+  Phase 4 ("Help me") adds a foreground service of type mediaProjection and microphone, started only
+  after Android's own screen-sharing consent, which is asked every time; and the notification
+  permission, so its Stop button is always in reach.
+
+  Plan 433 adds the always-on ear (a foreground service of type microphone), the screen (a foreground
+  service of type mediaProjection, consent asked every session) and the boot notice that offers the ear
+  back after a restart. Its touches go through the one accessibility service above.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <uses-feature android:name="android.hardware.microphone" android:required="true" />
+
+    <!-- Android 11+ hides other apps' services unless asked for by name: the speech recogniser and the voice. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:usesCleartextTraffic="false"
+        android:hardwareAccelerated="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Rodd">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- the browser hands the sign-in back: rodd://signin?code=… (AppSignIn) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="rodd" android:host="signin" />
+            </intent-filter>
+            <!-- long-press the icon: "Help me" -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity>
+
+        <activity
+            android:name=".SetupActivity"
+            android:exported="false"
+            android:label="Rödd's phone powers"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- The microphone on every text field: he turns it on in Settings → Accessibility. -->
+        <service
+            android:name=".FieldMicService"
+            android:exported="true"
+            android:label="@string/a11y_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/field_mic_service" />
+        </service>
+
+        <!-- "Help me": asks Android's screen-sharing consent each time; shows nothing of its own. -->
+        <activity
+            android:name=".HelpActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <service
+            android:name=".HelpService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection|microphone" />
+
+        <!-- the always-on ear: "Hey Vár" on the phone, with its permanent notification -->
+        <service
+            android:name=".ListenService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!-- she sees: one consent per session, from the notification or the setup screen -->
+        <activity
+            android:name=".SeeActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <service
+            android:name=".ScreenService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <receiver android:name=".BootReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Held only while the bubble listens; its notification carries a Stop button. -->
+        <service
+            android:name=".MicService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+    </application>
+</manifest>

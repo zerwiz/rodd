@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bubble at rest: bronze on a thin stone ring, so it reads on light and dark apps alike. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/bronze" />
+    <stroke android:width="2dp" android:color="@color/stone" />
+</shape>

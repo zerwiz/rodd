@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press Rödd's icon: "Help me" starts screen sharing with Rödd (plan 420 phase 4). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="help"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_help"
+        android:shortcutLongLabel="@string/menu_help">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="org.zerwiz.rodd"
+            android:targetClass="org.zerwiz.rodd.HelpActivity" />
+    </shortcut>
+</shortcuts>
