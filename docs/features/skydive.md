@@ -12,7 +12,7 @@ Off until you turn it on: say "watch my screen", or click the **Skydive** switch
 
 - **A yes is needed** before anything that sends, deletes, pays, reaches outside, or runs in a terminal. It must be
   your own yes, heard in your voice or clicked in her window; the model cannot confirm for you. One yes covers one
-  request. She never signs in.
+  step: the next risky step asks again, on this machine, on another machine and on the phone. She never signs in.
 - **Stopping:** say "stop", press Escape in her window, or just move the pointer.
 - "Scroll down" starts before you finish the sentence.
 - She does not click in her own window.
@@ -40,3 +40,9 @@ Needs Linux with Hyprland, `grim`, `quickshell`, `tesseract` and ImageMagick; ac
 `~/.config/rodd/skydive.json` and name your vision model. Any OpenAI-compatible endpoint that takes images works;
 roads are tried in order, so put the online one first and a local one after it. Every look is logged (what, where,
 why — never the picture) in `~/.local/state/rodd/skydive.jsonl`.
+
+## CHANGE LOG
+
+- 2026-12-15 — rodd rework seat. Opening entry for this page's change log. Fixed the line "One yes covers one request" to
+  "one yes covers one step", because the code now spends a yes on the step it was asked about. Why: review of PR #15
+  found one yes approving every later risky step. Source: PR #15 review.

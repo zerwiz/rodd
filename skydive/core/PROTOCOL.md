@@ -32,3 +32,9 @@ The walls (`walls.mjs`), the model road (`model.mjs`), the mode and its stop (`s
 mind is given (`tools.mjs`) are the same everywhere. A device that sends frames to a server door for the model call
 keeps its own walls: they run before the frame leaves the device. A yes comes only from the person's transcript or
 tap (`session.heard` / `session.approve`), never from the model.
+
+## CHANGE LOG
+
+- 2026-12-15 — rodd rework seat. Opening entry. A yes is spent on the one step it was asked for (`errand.approved`
+  resets when a risky step is performed). Why: review of PR #15 found one yes approving every later risky step.
+  Source: PR #15 review.

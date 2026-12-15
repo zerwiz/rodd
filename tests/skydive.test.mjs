@@ -245,6 +245,27 @@ test('a risky step waits: the model cannot confirm itself, the person can', asyn
   assert.equal(seen.done.length, 1);
 });
 
+test('one yes covers one step: the next risky step asks again', async () => {
+  const { skydive, seen } = hands([step({ do: 'click', x: 1, y: 1, label: 'Send' }), step({ do: 'click', x: 2, y: 2, label: 'Delete' }), DONE]);
+  await skydive.setMode(true);
+  assert.equal((await skydive.act('tidy up')).ask, 'send');
+  await skydive.heard('yes, do it');
+  const r = await skydive.confirm();
+  assert.equal(seen.done.length, 1);
+  assert.equal(r.ask, 'delete');
+  assert.equal(seen.done.length, 1);
+  assert.equal((await runTool(skydive, 'screen_confirm')).output, 'I have not heard you agree. Shall I?');
+});
+
+test('a yes taken on another machine covers only the first risky step of the remote errand', async () => {
+  const { skydive, seen } = hands([step({ do: 'click', x: 1, y: 1, label: 'Send' }), step({ do: 'click', x: 2, y: 2, label: 'Delete' }), DONE]);
+  await skydive.setMode(true);
+  skydive.preApproved = true;
+  const r = await skydive.act('tidy up');
+  assert.equal(seen.done.length, 1);
+  assert.equal(r.ask, 'delete');
+});
+
 test('"no" drops the step; a sign-in step is never done, even with a yes', async () => {
   const a = hands([step({ do: 'click', x: 1, y: 1, label: 'Delete' })]);
   await a.skydive.setMode(true);

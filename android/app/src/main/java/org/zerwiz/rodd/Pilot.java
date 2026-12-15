@@ -134,7 +134,8 @@ final class Pilot {
         a.draw(Collections.singletonList(new Marks.Mark(click ? "box" : "label",
                 Math.max(0, x.x - 30), Math.max(0, x.y - 15), Math.min(Marks.GRID, x.x + 30),
                 Math.min(Marks.GRID, x.y + 15), name)));
-        if (!risk.isEmpty() && !gate.approved()) {
+        boolean yes = gate.spend();        // a yes covers this one step only
+        if (!risk.isEmpty() && !yes) {
             gate.hold(x, System.currentTimeMillis());
             acting = false;
             voice.say("That step would " + deed(risk) + ": " + name + ". Shall I?");

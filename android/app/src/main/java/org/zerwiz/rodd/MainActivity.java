@@ -202,6 +202,11 @@ public class MainActivity extends Activity {
 
         @Override
         public void onPermissionRequest(PermissionRequest request) {
+            // Only Rödd's own page may listen; a link, an identity provider or any other site is refused.
+            if (!Origins.same(String.valueOf(request.getOrigin()), BuildConfig.RODD_URL)) {
+                request.deny();
+                return;
+            }
             for (String resource : request.getResources()) {
                 if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) {
                     askMicrophone(request);

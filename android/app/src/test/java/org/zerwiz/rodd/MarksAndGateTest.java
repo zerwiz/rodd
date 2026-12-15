@@ -46,6 +46,18 @@ public class MarksAndGateTest {
     }
 
     @Test
+    public void oneYesCoversOneStepAndTheNextRiskyStepAsksAgain() throws Exception {
+        Marks.Action step = Marks.action(new JSONObject("{\"do\":\"click\",\"x\":10,\"y\":10}"));
+        Gate g = new Gate();
+        g.asked("send it", 0);
+        g.hold(step, 1);
+        assertEquals(Gate.Go.APPROVED, g.word(Voice.Command.YES, 2));
+        assertTrue(g.spend());            // the held step runs on his yes
+        assertFalse(g.approved());
+        assertFalse(g.spend());           // the next risky step is not covered
+    }
+
+    @Test
     public void theGateHearsSpeechAndNotTheQuietRoom() {
         Vad v = new Vad();
         short[] quiet = new short[Vad.FRAME];

@@ -1,5 +1,5 @@
 // act.mjs — one errand on the screen: look, take ONE step, look again. Every step passes the walls, is shown before
-// it is done, and stops at once. A risky step waits for the person's own yes; one yes covers one errand.
+// it is done, and stops at once. A risky step waits for the person's own yes; one yes covers one step, and the next risky step asks again.
 //
 // The platform adds: perform(action, frame, signal) and userMoved() → true when the person took the pointer.
 import { riskOf } from './actions.mjs';
@@ -31,6 +31,7 @@ export async function runErrand(session, errand, signal) {
       return out(`That step would ${RISK_WORDS[risk] || risk}: ${describe(step.action)}. Shall I?`, { ask: risk });
     }
     errand.pending = null;
+    if (risk) errand.approved = false;   // his yes is spent on this one step; the next risky one asks again
     await platform.draw(marksFor(step.action, describe(step.action)), step.frame);
     await session.pause(session.showMs, signal);
     // what she saw may be gone: walls again, the same window still in front, and the person not at the pointer

@@ -2,7 +2,7 @@ package org.zerwiz.rodd;
 
 /**
  * Point first, act only at his word (plan 433, S2): a question is only answered; "do it" starts the errand for it,
- * one step at a time; a risky step waits for his yes, and one yes covers one errand. "Stop" empties it at once.
+ * one step at a time; a risky step waits for his yes, and one yes covers one step. "Stop" empties it at once.
  * No Android.
  */
 final class Gate {
@@ -42,6 +42,13 @@ final class Gate {
 
     synchronized boolean approved() {
         return approved;
+    }
+
+    /** His yes is spent on the one step it was asked for: true once, then the next risky step asks again. */
+    synchronized boolean spend() {
+        boolean yes = approved;
+        approved = false;
+        return yes;
     }
 
     /** The held step, once. */

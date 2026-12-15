@@ -46,3 +46,8 @@ the switch is grey).
 Your screen and voice go only to Rödd's own host, through the hall login; the host asks a vision model for
 screen questions. Pictures are kept in memory only. Nothing is stored on the phone, except a recording you asked
 for that could not be sent, kept until it can.
+
+## CHANGE LOG
+
+- 2026-12-15 — rodd rework seat. Opening entry. The page's microphone is granted to Rödd's own origin only, and one
+  spoken yes covers one risky Skydive step. Why: review of PR #15. Source: PR #15 review.
