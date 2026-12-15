@@ -7,6 +7,9 @@ import path from 'node:path';
 import { cleanMarks, parseReply, toPixels } from '../skydive/core/protocol.mjs';
 import { cleanAction, riskOf } from '../skydive/core/actions.mjs';
 import { createInput, globalPoint, wtypeArgs } from '../skydive/desktop/input.mjs';
+import { createFleet, REMOTE } from '../skydive/desktop/fleet.mjs';
+import { sessionEnv } from '../skydive/desktop/cli.mjs';
+import { EventEmitter } from 'node:events';
 import { checkWalls, judgeText } from '../skydive/core/walls.mjs';
 import { ask } from '../skydive/core/model.mjs';
 import { Skydive } from '../skydive/core/session.mjs';
@@ -182,7 +185,7 @@ test('the desktop platform: grim writes to stdout only, and a broken desk door r
 test('the overlay starts the layer once and sends pixels over IPC', async () => {
   const calls = []; let started = 0;
   const layer = createOverlay({ dir: '/o', start: () => { started++; return { exitCode: null, kill() {}, on() {} }; },
-    exec: async (cmd, args) => { calls.push(args); return Buffer.from(args.includes('ping') ? 'pong' : 'ok'); } });
+    exec: async (cmd, args) => { calls.push(args); if (!started) throw new Error('not up'); return Buffer.from(args.includes('ping') ? 'pong' : 'ok'); } });
   await layer.draw([{ type: 'box', x1: 0, y1: 0, x2: 500, y2: 500 }], { name: 'S', width: 200, height: 100 });
   await layer.draw([], { name: 'S', width: 200, height: 100 });
   assert.equal(started, 1);
@@ -234,7 +237,7 @@ test('a risky step waits: the model cannot confirm itself, the person can', asyn
   const { skydive, seen } = hands([step({ do: 'click', x: 1, y: 1, label: 'Send' }), DONE]);
   await skydive.setMode(true);
   assert.equal((await skydive.act('write the note')).ask, 'send');
-  assert.equal((await runTool(skydive, 'screen_confirm')).output, 'I have not heard your yes. Say yes, or no.');
+  assert.equal((await runTool(skydive, 'screen_confirm')).output, 'I have not heard you agree. Shall I?');
   assert.equal(seen.done.length, 0);
   await skydive.heard('yes, do it');
   await skydive.confirm();
@@ -314,4 +317,59 @@ test('her own window is never clicked, unless another one covers it fullscreen',
   assert.equal(hitsWindow([own], m, 10, 10, /ymir-rodd/), true);
   assert.equal(hitsWindow([own], m, 500, 10, /ymir-rodd/), false);
   assert.equal(hitsWindow([own, { class: 'app', workspace: { id: 1 }, fullscreen: 2 }], m, 10, 10, /ymir-rodd/), false);
+});
+
+test('her own question heard back is not a yes', async () => {
+  const { skydive, seen } = hands([step({ do: 'click', x: 1, y: 1, label: 'Send' }), DONE]);
+  await skydive.setMode(true);
+  const asked = (await skydive.act('note')).answer;
+  assert.ok(!/\byes\b/i.test(asked));
+  for (const echo of [asked, 'yes to do it, or no', 'Yes, that step would send something']) await skydive.heard(echo);
+  assert.equal((await skydive.confirm()).refused, 'no-yes');
+  await skydive.heard('Ja, gör det.');
+  await skydive.confirm();
+  assert.equal(seen.done.length, 1);
+});
+
+function remote(answers) {
+  const seen = { hosts: [], lines: [], killed: 0 };
+  const start = (cmd, args) => {
+    seen.hosts.push(args.at(-2));
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stdin = { on() {}, write: (line) => { seen.lines.push(JSON.parse(line)); const a = answers.shift(); if (a) setImmediate(() => child.stdout.emit('data', JSON.stringify(a) + '\n')); } };
+    child.kill = () => { seen.killed++; child.killed = true; child.emit('exit'); };
+    return child;
+  };
+  return { fleet: createFleet({ machines: { studio: { ssh: 'studio-host' } }, start }), seen };
+}
+
+test('another machine: only a configured name, the request on stdin, the yes taken here', async () => {
+  const { fleet, seen } = remote([{ output: 'would send', ask: 'send' }, { output: 'sent' }]);
+  assert.match((await fleet.tool('screen_do', { machine: 'nowhere', goal: 'x' })).output, /do not know/);
+  assert.equal((await fleet.tool('screen_do', { machine: 'studio', goal: 'send it' })).output, 'On studio: would send');
+  assert.match((await fleet.confirm()).output, /not heard/);
+  fleet.heard('yes');
+  assert.equal((await fleet.confirm()).output, 'On studio: sent');
+  assert.deepEqual(seen.lines.map((l) => [l.name, l.approved, l.args.machine]), [['screen_do', false, undefined], ['screen_do', true, undefined]]);
+  assert.deepEqual(seen.hosts, ['studio-host', 'studio-host']);
+  assert.ok(!REMOTE.includes('send it'));
+});
+
+test('stop ends the run on the other machine at once', async () => {
+  const { fleet, seen } = remote([]);
+  const going = fleet.tool('screen_look', { machine: 'studio', question: 'q' });
+  fleet.heard('stop', { partial: true });
+  assert.match((await going).output, /Stopped/);
+  assert.equal(seen.killed, 1);
+});
+
+test('an SSH run borrows the desktop session; bad machine entries are dropped', () => {
+  assert.equal(sessionEnv('WAYLAND_DISPLAY=wayland-1\nSECRET=x\n', {}).WAYLAND_DISPLAY, 'wayland-1');
+  assert.equal(sessionEnv('SECRET=x', {}).SECRET, undefined);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skycfg-'));
+  fs.mkdirSync(path.join(dir, 'rodd'));
+  fs.writeFileSync(path.join(dir, 'rodd', 'skydive.json'), JSON.stringify({ machines: { a: { ssh: 'host-a' }, b: { ssh: '-oProxyCommand=x' }, 'c d': { ssh: 'h' } } }));
+  assert.deepEqual(Object.keys(loadConfig({ XDG_CONFIG_HOME: dir }).machines), ['a']);
+  fs.rmSync(dir, { recursive: true, force: true });
 });

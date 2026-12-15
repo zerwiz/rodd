@@ -17,6 +17,12 @@ Off until you turn it on: say "watch my screen", or click the **Skydive** switch
 - "Scroll down" starts before you finish the sentence.
 - She does not click in her own window.
 
+## Another machine
+
+"On <name>, what is open?" works on a machine you list in `skydive.json` (`"machines": {"name": {"ssh": "alias"}}`).
+That machine runs it: its screen, its walls, its drawing, its log. Her window must be installed there, and yours must
+reach it by SSH without a password prompt. A yes is still taken from you, where you are; "stop" ends it.
+
 ## When she will not look
 
 A call holds the microphone · a confidential session is open · a password field has the focus · a password manager,

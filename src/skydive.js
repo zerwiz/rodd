@@ -24,7 +24,7 @@ async function seatSkydive(win, { pin, origin }) {
       console.error('[rodd] skydive did not start:', err.message);
     }
   }
-  const state = () => ({ available: !!desk, on: !!desk?.skydive.on, busy: !!desk?.skydive.running, asking: !!desk?.skydive.errand?.pending });
+  const state = () => ({ available: !!desk, on: !!desk?.skydive.on, busy: !!desk?.skydive.running, asking: !!desk?.skydive.errand?.pending || !!desk?.fleet.asking() });
   ipcMain.handle('skydive:defs', (e) => (desk && fromOurPage(e, origin) ? desk.defs : []));
   ipcMain.handle('skydive:state', () => state());
   ipcMain.handle('skydive:tool', async (e, name, args) => {
@@ -32,11 +32,11 @@ async function seatSkydive(win, { pin, origin }) {
     return desk.tool(name, args);
   });
   // the person's words (their transcript) and their click: the only two things that can say yes
-  ipcMain.handle('skydive:heard', (e, text, partial) => (desk && fromOurPage(e, origin) ? desk.skydive.heard(String(text), { partial: !!partial }) : null));
+  ipcMain.handle('skydive:heard', (e, text, partial) => (desk && fromOurPage(e, origin) ? desk.heard(String(text), { partial: !!partial }) : null));
   ipcMain.handle('skydive:answer', async (e, yes) => {
     if (!desk || !fromOurPage(e, origin)) return;
-    if (!yes) return desk.skydive.deny_();
-    if (desk.skydive.approve()) await desk.skydive.confirm();
+    await desk.answer(!!yes);
+    if (!win.isDestroyed()) win.webContents.send('skydive:changed', state());
   });
   if (!desk) return;
   desk.skydive.onChange(() => { if (!win.isDestroyed()) win.webContents.send('skydive:changed', state()); });

@@ -14,6 +14,14 @@ export const TOOL_DEFS = [
     parameters: { type: 'object', properties: {} } },
 ];
 
+/** With other machines configured, the three screen tools take the machine to work on. */
+export function toolDefs(machines = []) {
+  if (!machines.length) return TOOL_DEFS;
+  const machine = { type: 'string', enum: machines, description: 'another machine to work on; leave out for this one' };
+  return TOOL_DEFS.map((t) => (/screen_(look|point|do)/.test(t.name)
+    ? { ...t, parameters: { ...t.parameters, properties: { ...t.parameters.properties, machine } } } : t));
+}
+
 export const TOOL_NAMES = TOOL_DEFS.map((t) => t.name);
 
 export async function runTool(skydive, name, args = {}) {
@@ -22,7 +30,10 @@ export async function runTool(skydive, name, args = {}) {
     return { output: on ? 'Skydive mode is on: the screen can be looked at when asked.' : 'Skydive mode is off.' };
   }
   if (name === 'screen_stop') { await skydive.stop(); return { output: 'Stopped; the screen is clear.' }; }
-  if (name === 'screen_do') return { output: (await skydive.act(String(args.goal || ''))).answer };
+  if (name === 'screen_do') {
+    const r = await skydive.act(String(args.goal || ''));
+    return { output: r.answer, ask: r.ask };
+  }
   if (name === 'screen_confirm') return { output: (await skydive.confirm()).answer };
   if (name === 'screen_look' || name === 'screen_point') {
     const point = name === 'screen_point';

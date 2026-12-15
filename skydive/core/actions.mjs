@@ -53,6 +53,7 @@ export function riskOf(action, { goal = '', active } = {}) {
 
 // What the person says, matched on their own transcript — never on the model's words.
 export const STOP_RE = /(^|\s)(stop|stopp|sluta|cancel|avbryt|abort)(\s|[.!,]|$)/i;
-export const YES_RE = /^\W*(yes|yeah|yep|do it|go ahead|confirm(ed)?|ja|japp|kör|gör det)\b/i;
+// A whole short answer only: her own question, caught by the microphone, must never read as a yes.
+export const YES_RE = /^\W*((yes|yeah|yep|ja|japp)([ ,]+(please|do it|do that|go ahead|gör det|tack))?|do it|go ahead|confirmed|kör|gör det)\W*$/i;
 export const NO_RE = /^\W*(no|nope|don'?t|nej|inte)\b/i;
 export const SCROLL_RE = /\b(scroll|scrolla|skrolla)\s+(down|up|ner|ned|upp)\b/i;

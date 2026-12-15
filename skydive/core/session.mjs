@@ -91,7 +91,9 @@ export class Skydive {
   async act(goal) {
     if (!this.on) return { ok: false, refused: 'off', answer: 'Skydive mode is off. Ask to watch the screen first.' };
     if (!this.platform.perform) return { ok: false, refused: 'no-hands', answer: 'I can only look and point here.' };
-    this.errand = { goal: String(goal).slice(0, 500), history: [], pending: null, approved: false };
+    // preApproved: the person's yes was already taken where they are (another machine's window), for this errand
+    this.errand = { goal: String(goal).slice(0, 500), history: [], pending: null, approved: !!this.preApproved };
+    this.preApproved = false;
     return this.drive();
   }
 
@@ -134,7 +136,7 @@ export class Skydive {
 
   async confirm() {
     if (!this.errand?.pending) return { ok: false, refused: 'nothing', answer: 'Nothing is waiting for a yes.' };
-    if (!this.errand.approved) return { ok: false, refused: 'no-yes', answer: 'I have not heard your yes. Say yes, or no.' };
+    if (!this.errand.approved) return { ok: false, refused: 'no-yes', answer: 'I have not heard you agree. Shall I?' };
     return this.drive();
   }
 

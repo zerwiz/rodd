@@ -28,7 +28,7 @@ export async function runErrand(session, errand, signal) {
     if (risk && !errand.approved) {
       errand.pending = step;
       await platform.draw(marksFor(step.action, `waiting for your yes: ${risk}`), step.frame);
-      return out(`That step would ${RISK_WORDS[risk] || risk}: ${describe(step.action)}. Say yes to do it, or no.`, { ask: risk });
+      return out(`That step would ${RISK_WORDS[risk] || risk}: ${describe(step.action)}. Shall I?`, { ask: risk });
     }
     errand.pending = null;
     await platform.draw(marksFor(step.action, describe(step.action)), step.frame);
