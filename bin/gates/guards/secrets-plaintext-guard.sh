@@ -15,7 +15,7 @@
 # So this ward refuses a commit that:
 #
 #   1. ADDS a non-empty plain-text `*.env` under `hodd/secrets/`  (an empty scaffold is
-#      allowed — the installer seeds one so `hodd.sh` resolves on a fresh home);
+#      allowed — the installer seeds one so `hodd.sh emit` resolves on a fresh home);
 #   2. ADDS `hodd/secrets/age.key` back;
 #   3. MODIFIES a plain-text `*.env` that is already tracked there, which keeps a leak
 #      alive in the clear with new content.
