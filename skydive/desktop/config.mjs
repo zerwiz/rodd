@@ -32,7 +32,9 @@ export function loadConfig(env = process.env) {
     .filter(([name, m]) => /^[\w-]+$/.test(name) && /^[\w][\w.@-]*$/.test(m?.ssh || '')));
   return {
     machines,
-    wake: raw.wake?.python && raw.wake?.model ? { python: String(raw.wake.python), model: String(raw.wake.model) } : null,
+    wake: raw.wake?.python && raw.wake?.model
+      ? { python: String(raw.wake.python), model: String(raw.wake.model), target: /^[\w.:-]+$/.test(raw.wake.target || '') ? raw.wake.target : '' }
+      : null,
     roads: roads.filter((r) => r && r.baseUrl && r.model).map((r) => ({ ...r, name: r.name || r.model, key: readKey(r.keyFrom, env) })),
     deny: Array.isArray(raw.deny) ? raw.deny.filter((d) => typeof d === 'string' && d) : [],
     ocr: raw.ocr !== false,

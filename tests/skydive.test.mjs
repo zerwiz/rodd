@@ -398,3 +398,16 @@ test('the accessibility switch is put back as it was', async () => {
     assert.deepEqual(done, sets);
   }
 });
+
+test('the wake config carries an optional microphone to hear, and refuses a target that is not a plain node name', () => {
+  const at = (wake) => {
+    const dir = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'wk-'));
+    fs.mkdirSync(path.join(dir, 'rodd'));
+    fs.writeFileSync(path.join(dir, 'rodd', 'skydive.json'), JSON.stringify({ wake }));
+    return loadConfig({ XDG_CONFIG_HOME: dir }).wake;
+  };
+  assert.deepEqual(at({ python: '/p', model: '/m' }), { python: '/p', model: '/m', target: '' });
+  assert.equal(at({ python: '/p', model: '/m', target: 'rodd_virtual_mic' }).target, 'rodd_virtual_mic');
+  assert.equal(at({ python: '/p', model: '/m', target: 'x; rm -rf /' }).target, '');
+  assert.equal(at({ python: '/p' }), null);
+});

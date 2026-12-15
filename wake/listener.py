@@ -2,7 +2,7 @@
 """listener.py — the on-device ear for the wake phrase: microphone → Vosk (a fixed small grammar) → one JSON line
 per finished utterance that carried words. No audio is kept and nothing leaves the machine.
 
-  listener.py --model <vosk model dir> --grammar '<json list>' [--stdin]
+  listener.py --model <vosk model dir> --grammar '<json list>' [--target <pipewire node>] [--stdin]
 
 The capture stream is named ymir-rodd, so the desk's "is there a call" check does not count it as a call.
 """
@@ -20,6 +20,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True)
     ap.add_argument("--grammar", required=True)
+    ap.add_argument("--target", default="", help="a PipeWire node to record from instead of the default source")
     ap.add_argument("--stdin", action="store_true", help="raw 16 kHz mono s16 on stdin (tests)")
     a = ap.parse_args()
     SetLogLevel(-1)
@@ -28,10 +29,11 @@ def main() -> None:
     mic = None
     source = sys.stdin.buffer
     if not a.stdin:
-        mic = subprocess.Popen(
-            ["pw-record", "--rate", str(RATE), "--channels", "1", "--format", "s16",
-             "-P", '{ application.name = "ymir-rodd" node.name = "ymir-rodd-wake" }', "-"],
-            stdout=subprocess.PIPE)
+        cmd = ["pw-record", "--rate", str(RATE), "--channels", "1", "--format", "s16",
+               "-P", '{ application.name = "ymir-rodd" node.name = "ymir-rodd-wake" }']
+        if a.target:
+            cmd += ["--target", a.target]
+        mic = subprocess.Popen(cmd + ["-"], stdout=subprocess.PIPE)
         source = mic.stdout
 
     def say(result: str) -> None:

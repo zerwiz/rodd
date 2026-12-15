@@ -1,6 +1,6 @@
 // wake.js — "Hey Vár" in the window: runs the on-device listener while enabled and moves between awake, asleep and
 // off. Asleep closes the conversation and Skydive mode; awake opens a conversation. Enabled only by the config:
-//   skydive.json  "wake": { "python": "<python with vosk>", "model": "<vosk model folder>" }
+//   skydive.json  "wake": { "python": "<python with vosk>", "model": "<vosk model folder>", "target": "<optional PipeWire node to hear instead of the default microphone>" }
 const path = require('node:path');
 const readline = require('node:readline');
 const { spawn, execFile } = require('node:child_process');
@@ -21,7 +21,7 @@ async function seatWake(win, { config, onSleep, pin }) {
   const page = (js) => { if (!win.isDestroyed()) win.webContents.executeJavaScript(js, true).catch(() => {}); };
   function listen() {
     if (child) return;
-    child = spawn(config.python, [path.join(__dirname, '..', 'wake', 'listener.py'), '--model', config.model, '--grammar', JSON.stringify(core.GRAMMAR)], { stdio: ['ignore', 'pipe', 'inherit'] });
+    child = spawn(config.python, [path.join(__dirname, '..', 'wake', 'listener.py'), '--model', config.model, '--grammar', JSON.stringify(core.GRAMMAR), ...(config.target ? ['--target', config.target] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
     child.on('error', (err) => { console.error('[rodd] wake listener:', err.message); child = null; });
     child.on('exit', () => { child = null; });
     readline.createInterface({ input: child.stdout }).on('line', async (line) => {
