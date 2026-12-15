@@ -8,8 +8,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: npm ci --ignore-scripts
-      - run: node --check src/main.js && node --check src/pin.js && node --check src/skydive.js && node --check src/preload.js && node --check src/wake.js
+      - run: node --check src/main.js && node --check src/pin.js && node --check src/skydive.js && node --check src/preload.js && node --check src/wake.js && node --check src/hall.js
       - run: node --test tests/*.test.mjs
+      - run: node smoke/hall.test.mjs
       - run: bash setup.sh
       - run: test "$(bash setup.sh --check)" = present
       - run: node smoke/keep.test.mjs

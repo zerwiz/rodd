@@ -179,6 +179,37 @@ esac
 # may have been launched from. A start from anywhere else hands over to the pinned copy;
 # an absent pin is ONE named line and no Rödd. (To run a tree on purpose, name it:
 # YMIR_RUNTIME_DIR=<that tree> — an explicit pin, never a silent one.)
+# The hall road (src/hall.js): a seat that names a hall opens its page and starts nothing here — no engine, no
+# tunnel, no toolbox. --headless keeps the local road.
+hall_named() {
+  [ -n "${RODD_HALL_URL:-}" ] && return 0
+  grep -qE '^[[:space:]]*roddUrl[[:space:]]*=[[:space:]]*https://' "${XDG_CONFIG_HOME:-$HOME/.config}/rodd/desktop.properties" 2>/dev/null
+}
+open_window() {  # open_window [VAR=value…] — the one Electron launch, for both roads
+  export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+  [ -n "${WAYLAND_DISPLAY:-}" ] || { [ -S "$XDG_RUNTIME_DIR/wayland-1" ] && WAYLAND_DISPLAY=wayland-1 || WAYLAND_DISPLAY=wayland-0; }
+  export WAYLAND_DISPLAY
+  [ -n "$ELECTRON" ] || { say "no electron binary" "install electron43 or run npm ci in apps/rodd"; exit 1; }
+  if [ -r "$ROOT/bin/desktop/app-lib.sh" ]; then
+    . "$ROOT/bin/desktop/app-lib.sh"
+    YMIR_WINDOW_BUTTONS="$(app_window_buttons)"
+    RODD_DEVTOOLS_PORT="${YMIR_DEVTOOLS_PORT:-$(app_devtools_port rodd 2>/dev/null || true)}"
+  fi
+  export YMIR_WINDOW_BUTTONS="${YMIR_WINDOW_BUTTONS:-on}"
+  newsid env "$@" "$ELECTRON" --remote-debugging-port="${RODD_DEVTOOLS_PORT:-9222}" "$APP" > /tmp/rodd-app.log 2>&1 < /dev/null &
+}
+if [ "${1:-}" != "--headless" ] && [ "${RODD_HEADLESS:-0}" != "1" ] && hall_named; then
+  lower_rodd
+  open_window
+  sleep 2
+  if [ -z "$(rodd_mains)" ]; then
+    say "Rödd did not open" "$(grep -m1 -oE 'FATAL.{0,120}' /tmp/rodd-app.log || echo 'see /tmp/rodd-app.log')"
+    say "help" "where the system refuses Electron's sandbox, Ymir's apps.sh prints the one step"; exit 1
+  fi
+  say "face" "the hall window (desktop.properties names the hall)"
+  exit 0
+fi
+
 resolve_pin() {
   local home conf dir
   dir="${YMIR_RUNTIME_DIR:-}"
@@ -379,23 +410,7 @@ if [ "${1:-}" = "--headless" ] || [ "${RODD_HEADLESS:-0}" = "1" ]; then
 fi
 
 # 5 · the window
-export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/1000}"
-# The DevTools door: the app's fixed loopback port (bin/desktop/app-lib.sh, plan 275 item 19), always on, so
-# her window can be inspected without a restart. YMIR_DEVTOOLS_PORT still wins, for a one-off probe.
-[ -r "$ROOT/bin/desktop/app-lib.sh" ] && . "$ROOT/bin/desktop/app-lib.sh"
-RODD_DEVTOOLS_PORT="${YMIR_DEVTOOLS_PORT:-$(app_devtools_port rodd 2>/dev/null || true)}"
-[ -n "$ELECTRON" ] || { say "no electron binary" "install electron43 or run npm ci in apps/rodd"; exit 1; }
-# The frame's buttons are the platform layer's question (bin/host/host-sense.sh): on a tiling
-# compositor (Omarchy's Hyprland) the window is frameless and draws no _ □ ×, elsewhere the
-# platform keeps its own. The answer crosses into the shell as YMIR_WINDOW_BUTTONS (Rule 05).
-if [ -r "$ROOT/bin/desktop/app-lib.sh" ]; then
-  # shellcheck source=../../bin/desktop/app-lib.sh
-  . "$ROOT/bin/desktop/app-lib.sh"
-  YMIR_WINDOW_BUTTONS="$(app_window_buttons)"
-fi
-export YMIR_WINDOW_BUTTONS="${YMIR_WINDOW_BUTTONS:-on}"
-newsid env SPEECH_TO_SPEECH_URL="ws://127.0.0.1:$PORT_HOST/v1/realtime" \
-  "$ELECTRON" --remote-debugging-port="${RODD_DEVTOOLS_PORT:-9222}" "$APP" > /tmp/rodd-app.log 2>&1 < /dev/null &
+open_window SPEECH_TO_SPEECH_URL="ws://127.0.0.1:$PORT_HOST/v1/realtime"
 # The window maps in about two seconds; a fixed 14 s sleep only made the click wait — and it is the click that
 # waits, because ymir-app restarts her unit and a oneshot unit does not return until this script does (measured
 # 2026-11-14: ~69 s from click to window, of which this sleep was 12 s of nothing). Poll for the window instead.

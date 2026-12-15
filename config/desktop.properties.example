@@ -1,0 +1,5 @@
+# The hall window (src/hall.js). Copy to ~/.config/rodd/desktop.properties; the real address stays private.
+# Without this file Rödd runs the local road: her own engine and toolbox.
+roddUrl=https://rodd.example.org/
+# The hall's sign-in page, which offers a password beside Google. Leave empty to take the gate's own redirect.
+hallLoginUrl=https://auth.example.org/
