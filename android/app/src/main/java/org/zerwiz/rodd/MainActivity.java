@@ -169,9 +169,16 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** The script is idempotent, so it also runs as soon as the page is visible: a redirect may end late. */
+        @Override
+        public void onPageCommitVisible(WebView view, String url) {
+            phonePage(view, url);
+        }
+
         @Override
         public void onPageFinished(WebView view, String url) {
             CookieManager.getInstance().flush();
+            phonePage(view, url);
             progress.setVisibility(View.GONE);
         }
 
@@ -394,10 +401,36 @@ public class MainActivity extends Activity {
     }
 
     /** What the page may ask the app: its version, and nothing else. */
-    private static final class Bridge {
+    private final class Bridge {
         @JavascriptInterface
         public String version() {
             return BuildConfig.VERSION_NAME;
+        }
+
+        /** The page's settings button: the phone's own settings open instead of the desktop dialog. */
+        @JavascriptInterface
+        public void openSettings() {
+            runOnUiThread(() -> startActivity(new Intent(MainActivity.this, SetupActivity.class)));
+        }
+    }
+
+    /**
+     * Rödd's own page only: its settings button opens the phone settings, and the desktop-only fields stay
+     * hidden (assets/phone-page.js). A page from any other host gets nothing.
+     */
+    private void phonePage(WebView view, String url) {
+        if (url == null || !Origins.same(url, BuildConfig.RODD_URL)) {
+            return;
+        }
+        try (java.io.InputStream in = getAssets().open("phone-page.js")) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            for (int n; (n = in.read(buf)) > 0; ) {
+                out.write(buf, 0, n);
+            }
+            view.evaluateJavascript(out.toString("UTF-8"), null);
+        } catch (java.io.IOException ignored) {
+            // the page stays as it is; the menu still opens the phone settings
         }
     }
 

@@ -36,6 +36,8 @@ Inside the app, the settings show the app's own version beside the newest one.
 | `MicService.java` | the foreground service of type microphone, held only while the bubble listens, with a Stop button |
 | `Dictation.java` | the three ears, in order, and listening across pauses |
 | `HouseEar.java` | the house voice: cuts his speech at pauses and sends each phrase to `/api/hear` |
+| `Speaker.java`, `HouseSpeech.java` | everything Rödd says aloud: the house voice (Kokoro, through `/api/speak`) first, the phone's own voice as the stated fallback |
+| `SetupActivity.java`, `assets/phone-page.js` | the phone settings (ears, voice, wake word, Skydive, bubble, notifications, battery); the page's settings button opens them instead of the desktop dialog |
 | `HelpActivity.java`, `HelpService.java` | Help me: the consent, the screen frames, his voice, Rödd's spoken answer |
 | `House.java` | the one road to Rödd's doors: the page's own origin, with the window's sign-in cookie |
 | `app/build.gradle.kts` | one module; the only libraries are Vosk and JNA (the wake word): no AndroidX, no Capacitor, no bundler |

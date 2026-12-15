@@ -20,8 +20,6 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
-import android.speech.tts.TextToSpeech;
-import android.speech.tts.UtteranceProgressListener;
 import android.util.Base64;
 import android.util.DisplayMetrics;
 
@@ -66,8 +64,8 @@ public class HelpService extends Service {
     private VirtualDisplay display;
     private ImageReader reader;
     private Dictation dictation;
-    private TextToSpeech tts;
-    private boolean ttsReady;
+    private Speaker speaker;
+    private String said = "";
     private String cookie = "";
     private String lang = "en";
     private int lastHash;
@@ -148,10 +146,9 @@ public class HelpService extends Service {
             dictation.cancel();
             dictation = null;
         }
-        if (tts != null) {
-            tts.stop();
-            tts.shutdown();
-            tts = null;
+        if (speaker != null) {
+            speaker.shutdown();
+            speaker = null;
         }
         if (display != null) {
             display.release();
@@ -261,7 +258,7 @@ public class HelpService extends Service {
         } catch (House.Refused e) {
             if (e.status == 401 || e.status == 403 || e.status / 100 == 3) {
                 main.post(() -> {
-                    say(Locale.getDefault(), e.getMessage());
+                    say(e.getMessage());
                     stopHelp();
                 });
                 return;
@@ -277,24 +274,15 @@ public class HelpService extends Service {
 
     // ---- the voice ----------------------------------------------------------------------------
 
-    private Locale locale() {
-        return "sv".equals(lang) ? new Locale("sv", "SE") : Locale.US;
-    }
-
     private void speakers() {
-        tts = new TextToSpeech(this, status -> {
-            ttsReady = status == TextToSpeech.SUCCESS;
-            if (ttsReady) {
-                tts.setLanguage(locale());
-                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                    @Override public void onStart(String id) {}
-                    @Override public void onDone(String id) { main.post(HelpService.this::listen); }
-                    @Override public void onError(String id) { main.post(HelpService.this::listen); }
-                });
-            }
-            say(locale(), "sv".equals(lang) ? "Jag ser din skärm. Vad behöver du hjälp med?"
-                                            : "I can see your screen. What do you need help with?");
+        // The house voice (Kokoro on Rödd's host) first; the phone's own voice only when he chose it or the
+        // house cannot be reached, and then the notification says so.
+        speaker = new Speaker(this, new Speaker.Listener() {
+            @Override public void onDone() { listen(); }
+            @Override public void onLine(String line) { note(line + "\n" + said); }
         });
+        say("sv".equals(lang) ? "Jag ser din skärm. Vad behöver du hjälp med?"
+                              : "I can see your screen. What do you need help with?");
         dictation = new Dictation(this, lang, true, new Dictation.Listener() {
             @Override public void onPartial(String text) {
                 if (!text.isEmpty() && !"…".equals(text)) note("You: " + text + "…");
@@ -308,14 +296,14 @@ public class HelpService extends Service {
     }
 
     /** Say something aloud; listening is held while Rödd speaks, so it does not hear itself. */
-    private void say(Locale where, String words) {
+    private void say(String words) {
         if (dictation != null) {
             dictation.pause();
         }
+        said = words;
         note(words);
-        if (tts != null && ttsReady) {
-            tts.setLanguage(where);
-            tts.speak(words, TextToSpeech.QUEUE_FLUSH, null, "rodd-" + System.nanoTime());
+        if (speaker != null) {
+            speaker.speak(words, "sv".equals(lang) ? "sv" : "en");
         } else {
             listen();
         }
@@ -362,7 +350,7 @@ public class HelpService extends Service {
             final String a = answer;
             main.post(() -> {
                 asking = false;
-                if (running) say(locale(), a);
+                if (running) say(a);
             });
         });
     }

@@ -83,6 +83,31 @@ final class House {
         }
     }
 
+    /** GET one of Rödd's doors and return the body. Off the main thread only. */
+    static String get(String path, String cookie, int timeoutMs) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(origin() + path).openConnection();
+        try {
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(timeoutMs);
+            c.setRequestProperty("User-Agent", "Rodd-Android/" + BuildConfig.VERSION_NAME);
+            if (!cookie.isEmpty()) {
+                c.setRequestProperty("Cookie", cookie);
+            }
+            int code = c.getResponseCode();
+            if (code >= 300 && code < 400 || code == 401 || code == 403) {
+                throw new Refused(code, "Rödd asks you to sign in again: open the Rödd app once.");
+            }
+            byte[] answer = read(code < 400 ? c.getInputStream() : c.getErrorStream());
+            if (code >= 400) {
+                throw new Refused(code, "the house answered " + code);
+            }
+            return new String(answer, StandardCharsets.UTF_8);
+        } finally {
+            c.disconnect();
+        }
+    }
+
     static JSONObject postJson(String path, JSONObject body, String cookie, int timeoutMs) throws IOException {
         byte[] answer = post(path, body.toString().getBytes(StandardCharsets.UTF_8),
                              "application/json", cookie, timeoutMs);

@@ -81,7 +81,7 @@ final class Dictation {
         stopping = false;
         paused = false;
         phrases = 0;
-        ear = Prefs.houseFirst(context) ? HOUSE : firstPhoneEar();
+        ear = firstPhoneEar();
         listen();
     }
 
@@ -126,10 +126,8 @@ final class Dictation {
     // ---- the ears ----------------------------------------------------------------------------
 
     private int firstPhoneEar() {
-        if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
-            return ON_DEVICE;
-        }
-        return SpeechRecognizer.isRecognitionAvailable(context) ? ONLINE : HOUSE;
+        boolean onDevice = Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context);
+        return Ears.first(Prefs.ear(context), onDevice, SpeechRecognizer.isRecognitionAvailable(context));
     }
 
     private void listen() {

@@ -49,8 +49,8 @@ android {
         applicationId = "org.zerwiz.rodd"
         minSdk = 26            // Android 8: a WebView with AudioWorklet, getUserMedia and cookies persisted
         targetSdk = 34
-        versionCode = 8
-        versionName = "0.5.2"
+        versionCode = 9
+        versionName = "0.5.3"
 
         buildConfigField("String", "RODD_URL", "\"$roddUrl\"")
         buildConfigField("String", "HALL_LOGIN_URL", "\"$hallLoginUrl\"")

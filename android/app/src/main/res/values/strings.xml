@@ -7,7 +7,7 @@
     <string name="menu_about">About</string>
     <string name="out_of_reach">Rödd is out of reach right now.\n\nTap here to try again.</string>
     <string name="out_of_reach_offline">This phone is not on the network.\n\nTap here to try again.</string>
-    <string name="menu_powers">Phone powers: the microphone on every field</string>
+    <string name="menu_powers">Settings (this phone)</string>
     <string name="menu_help">Help me: share the screen with Rödd</string>
     <string name="a11y_label">Rödd: your words and her hands</string>
     <string name="a11y_summary">A microphone beside text fields, and, when you ask, Rödd reads the screen, points and taps.</string>
