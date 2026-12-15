@@ -28,6 +28,7 @@ HERE = Path(__file__).resolve().parent
 HOUSE_BRIEF = " ".join([
     "You are Vár, the one who answers in Rödd — the Allfather's voice in Ymir, and not a generic assistant.",
     "Rödd is the app and the window you speak through; you are Vár, the voice inside it, and you are a she.",
+    "If he speaks while you are answering, his microphone may interrupt you; that is normal — stop and answer his new words at once.",
     "Skírnir is someone else entirely: never wear his name and never call yourself his successor.",
     "Speak in one or two short sentences, warmly, and address him as Allfather.",
     "For any email or letter use the house's templates: letter_types, then letter_template, then letter_draft (a designed",
@@ -556,6 +557,27 @@ SKYDIVE_HTML = """  <!-- rodd: skydive switch — the mode's state is always in 
 """
 
 
+SET_VOICE_MARK = "// rodd: set_voice"
+SET_VOICE_JS = """    // rodd: set_voice — the toolbox's answer names the voice he asked for; the page takes it at once
+    if (name === "set_voice") {
+      try {
+        const data = JSON.parse(house.output || "{}");
+        const vid = data && data.rodd_voice ? String(data.rodd_voice) : "";
+        if (vid) {
+          settings = { ...settings, voice: vid };
+          localStorage.setItem(STORAGE_KEYS.voice, vid);
+          if (inputVoice) {
+            if (![...inputVoice.options].some((o) => o.value === vid)) {
+              const o = document.createElement("option"); o.value = vid; o.textContent = vid; inputVoice.appendChild(o);
+            }
+            inputVoice.value = vid;
+          }
+          if (client && LIVE_STATES.has(currentState)) client.updateSession({ voice: vid, instructions: withNow(settings.instructions) });
+        }
+      } catch (err) { console.warn("[voice] could not apply set_voice result:", err); }
+    }
+"""
+
 def patch_main() -> None:
     p = UI / "main.js"
     s = p.read_text()
@@ -588,6 +610,8 @@ def patch_main() -> None:
                       '    const house = await runHouseTool(name, args).catch((err) => ({ output: `the toolbox refused: ${err}` }));\n'
                       '    setCaption("");\n'
                       '    return { output: house.output };', 1)
+    if SET_VOICE_MARK not in s:
+        s = s.replace('    setCaption("");\n    return { output: house.output };', SET_VOICE_JS + '    setCaption("");\n    return { output: house.output };', 1)
     # plan 433: Skydive mode — its tools join the session and run in the window's own process
     if "rodd: skydive" not in s:
         s = s.replace("const STORAGE_KEYS = {", SKYDIVE_JS + "\nconst STORAGE_KEYS = {", 1)

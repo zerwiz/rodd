@@ -81,3 +81,34 @@ test('every hidden id exists in the face\'s own settings page, when the face is 
   for (const id of ['conn-field', 'transport-field', 'audio-input', 'audio-output-field', 'playback-buffer-field', 'gate-field', 'rodd-mind', 'instructions', 'voice'])
     assert.ok(ids.includes(id) && html.includes(`id="${id}"`), id);
 });
+
+test('0.5.3 freeze: hiding writes nothing already hidden, and the observer ignores its own writes', () => {
+  // The observer watches the very attributes the hiding writes, and an unchanged write still queues a record:
+  // 0.5.3 spun forever on the phone and the load bar stuck. Here the writes are counted.
+  let writes = 0, observed;
+  const mk = (id) => {
+    let h = false, d = '';
+    const e = { id, style: {}, closest() { return this; }, matches() { return false; } };
+    Object.defineProperty(e, 'hidden', { get: () => h, set: (v) => { writes++; h = v; } });
+    Object.defineProperty(e.style, 'display', { get: () => d, set: (v) => { writes++; d = v; } });
+    return e;
+  };
+  const els = {};
+  for (const id of ['conn-field', 'transport-field', 'audio-input', 'audio-output-field', 'playback-buffer-field', 'gate-field', 'rodd-mind', 'instructions', 'voice']) els[id] = mk(id);
+  els['settings-modal'] = {};
+  let taken = 0;
+  const ctx = {
+    document: { getElementById: (id) => els[id] || null, addEventListener() {} },
+    MutationObserver: class { constructor(fn) { observed = fn; } observe() {} takeRecords() { taken++; return []; } },
+    RoddAndroid: { openSettings() {} },
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(SRC, ctx);
+  const first = writes;
+  assert.ok(first > 0);
+  observed();
+  observed();
+  assert.equal(writes, first, 'a second pass writes nothing');
+  assert.ok(taken >= 2, 'the observer drops its own records');
+});

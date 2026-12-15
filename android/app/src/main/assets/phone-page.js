@@ -19,8 +19,10 @@
       var el = document.getElementById(id);
       if (!el) return;
       var box = el.closest ? (el.closest(".field-row") || el.closest(".field") || el) : el;
-      box.hidden = true;
-      box.style.display = "none";
+      // Write only what is not already so: an unchanged write still queues a mutation record, and the
+      // observer below watches these very attributes (0.5.3 froze the page in that loop).
+      if (!box.hidden) box.hidden = true;
+      if (box.style.display !== "none") box.style.display = "none";
     });
   }
 
@@ -40,6 +42,12 @@
   console.log("[rodd-phone] settings redirect ready");
   var modal = document.getElementById("settings-modal");
   if (modal && window.MutationObserver) {
-    new MutationObserver(hideDesktopOnly).observe(modal, { attributes: true, childList: true, subtree: true });
+    var busy = false;
+    var watch = new MutationObserver(function () {
+      if (busy) return;
+      busy = true;
+      try { hideDesktopOnly(); } finally { watch.takeRecords(); busy = false; }   // our own writes are not news
+    });
+    watch.observe(modal, { attributes: true, childList: true, subtree: true });
   }
 })();
