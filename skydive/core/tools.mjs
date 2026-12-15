@@ -1,0 +1,28 @@
+// tools.mjs — the tools the voice mind is given while the window can see a screen, and what each does.
+export const TOOL_DEFS = [
+  { type: 'function', name: 'skydive_mode', description: 'Switch Skydive mode (watching the screen) on or off. Call with on=true when asked to watch the screen, on=false when asked to stop watching.',
+    parameters: { type: 'object', properties: { on: { type: 'boolean' } }, required: ['on'] } },
+  { type: 'function', name: 'screen_look', description: 'Look at the screen now and answer a question about it ("what am I looking at"). Needs Skydive mode on.',
+    parameters: { type: 'object', properties: { question: { type: 'string' } }, required: ['question'] } },
+  { type: 'function', name: 'screen_point', description: 'Look at the screen and draw a box or arrow on the thing asked for ("show me where the dark mode switch is"). Needs Skydive mode on. Only points; it never clicks.',
+    parameters: { type: 'object', properties: { target: { type: 'string', description: 'what to show, in the person\'s words' } }, required: ['target'] } },
+  { type: 'function', name: 'screen_stop', description: 'Stop at once and take every drawing off the screen ("stop", "clear that").',
+    parameters: { type: 'object', properties: {} } },
+];
+
+export const TOOL_NAMES = TOOL_DEFS.map((t) => t.name);
+
+export async function runTool(skydive, name, args = {}) {
+  if (name === 'skydive_mode') {
+    const on = await skydive.setMode(args.on === true || args.on === 'true');
+    return { output: on ? 'Skydive mode is on: the screen can be looked at when asked.' : 'Skydive mode is off.' };
+  }
+  if (name === 'screen_stop') { await skydive.stop(); return { output: 'Stopped; the screen is clear.' }; }
+  if (name === 'screen_look' || name === 'screen_point') {
+    const point = name === 'screen_point';
+    const question = String((point ? args.target && `Show me where: ${args.target}` : args.question) || 'What is on the screen?').slice(0, 500);
+    const r = await skydive.look(question, { point });
+    return { output: point && r.ok && !r.marks.length ? `${r.answer} (nothing was drawn)` : r.answer };
+  }
+  return { output: `unknown tool ${name}` };
+}

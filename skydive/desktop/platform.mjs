@@ -1,0 +1,77 @@
+// platform.mjs — the desktop half of the mode (Wayland · Hyprland): what is on the screen, one still picture of
+// it, the drawing layer and the log. The walls and the model road are core's; this file only reports and draws.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { run } from './exec.mjs';
+import { focusedMonitor, visibleWindows } from './hypr.mjs';
+import { scrubFrame } from './ocr.mjs';
+import { createOverlay } from './overlay.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+export function createDesktopPlatform({ pin, ymirHome, stateDir, config, exec = run, overlay } = {}) {
+  const layer = overlay || createOverlay({ dir: path.join(HERE, '..', 'overlay') });
+  let monitor = null;
+  const hypr = async (what) => JSON.parse(String(await exec('hyprctl', ['-j', what], { timeout: 3000 })));
+
+  async function deskHolder() {
+    // no door, no answer → this throws, and an unread context refuses (core/walls.mjs)
+    const door = path.join(pin, 'bin', 'desk', 'in-call.sh');
+    return String(await exec('bash', [door, 'holder'], { timeout: 8000 })).trim();
+  }
+
+  function sealed() {
+    const marker = path.join(ymirHome, 'state', 'confidential.session');
+    return fs.existsSync(marker) ? 'a confidential session is open' : '';
+  }
+
+  async function passwordFocused(pid) {
+    if (!pid) return null;
+    try {
+      const out = String(await exec('python3', [path.join(HERE, 'focused-password.py'), String(pid)], { timeout: 2500 })).trim();
+      return out === 'yes' ? true : out === 'no' ? false : null;
+    } catch { return null; }
+  }
+
+  return {
+    async context() {
+      const [monitors, clients, active, deskBusy] = await Promise.all([hypr('monitors'), hypr('clients'), hypr('activewindow'), deskHolder()]);
+      monitor = focusedMonitor(monitors);
+      if (!monitor) throw new Error('no monitor');
+      return {
+        windows: visibleWindows(clients, monitor),
+        active: active?.class !== undefined ? { app: active.class || '', title: active.title || '' } : null,
+        passwordFocused: await passwordFocused(active?.pid),
+        deskBusy,
+        sealed: sealed(),
+      };
+    },
+    /** One still, downscaled, held in memory only: nothing is written to disk. */
+    async capture(signal) {
+      if (!monitor) throw new Error('no monitor');
+      const scale = Math.min(1, config.maxSide / Math.max(monitor.width, monitor.height));
+      const bytes = await exec('grim', ['-o', monitor.name, '-s', scale.toFixed(4), '-t', 'jpeg', '-q', '80', '-'], { signal, timeout: 6000 });
+      return { mime: 'image/jpeg', data: bytes.toString('base64'), width: Math.round(monitor.width * scale), height: Math.round(monitor.height * scale), screen: { ...monitor } };
+    },
+    scrub: config.ocr ? (frame) => scrubFrame(frame, { exec }) : undefined,
+    draw: (marks, frame) => layer.draw(marks, frame.screen),
+    clear: () => layer.clear(),
+    async mode(on) {
+      if (!on) { layer.close(); return; }
+      // ask apps to publish their accessibility tree, so a focused password field can be seen at all
+      try { await exec('busctl', ['--user', 'set-property', 'org.a11y.Bus', '/org/a11y/bus', 'org.a11y.Status', 'IsEnabled', 'b', 'true'], { timeout: 3000 }); } catch { /* no a11y bus here */ }
+    },
+    log(entry) {
+      const line = JSON.stringify({ at: new Date().toISOString(), ...entry });
+      fs.mkdirSync(stateDir, { recursive: true });
+      fs.appendFileSync(path.join(stateDir, 'skydive.jsonl'), line + '\n');
+      const runes = path.join(pin, 'bin', 'records', 'runes-append.sh');
+      if (fs.existsSync(runes)) {
+        const message = [entry.what, entry.where, entry.why].filter(Boolean).join(' · ').slice(0, 300);
+        exec('bash', [runes, 'rodd', 'skydive', '--message', message], { timeout: 15000 }).catch(() => {});
+      }
+    },
+    close: () => layer.close(),
+  };
+}

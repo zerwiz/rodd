@@ -1,0 +1,29 @@
+# Skydive core — what every platform shares
+
+`skydive/core/` is plain ES modules: no Node, no DOM, `fetch` injected. A desktop process, a web view or a server
+door can import it. Only the platform half differs.
+
+## Shapes
+
+- **Frame** — `{ mime, data (base64), width, height }`; longest side at most 1568. Held in memory, never stored.
+- **Mark** — coordinates are integers `0..1000` of the frame:
+  - `{ type: "box", x1, y1, x2, y2, label }`
+  - `{ type: "arrow", x1, y1, x2, y2, label }` — `x2,y2` is the thing pointed at
+  - `{ type: "label", x, y, text }`
+- **Reply** — `{ answer, marks }`, at most 12 marks.
+- **Context** — `{ windows: [{app,title}], active, passwordFocused: true|false|null, deskBusy: "", sealed: "" }`.
+  A context that cannot be read refuses.
+
+## What a platform supplies
+
+| call | desktop (Wayland, Hyprland) | an Android app would use |
+|---|---|---|
+| `context()` | `hyprctl`, the desk door, AT-SPI | the accessibility node tree, the foreground package |
+| `capture()` | `grim`, to stdout | MediaProjection |
+| `scrub()` | tesseract, on the device | an on-device text reader, or the node tree |
+| `draw()` / `clear()` | a Quickshell layer-shell surface | a click-through `SYSTEM_ALERT_WINDOW` overlay |
+| `log()` | one line per act | the same |
+
+The walls (`walls.mjs`), the model road (`model.mjs`), the mode and its stop (`session.mjs`) and the tools the voice
+mind is given (`tools.mjs`) are the same everywhere. A device that sends frames to a server door for the model call
+keeps its own walls: they run before the frame leaves the device.

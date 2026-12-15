@@ -1,0 +1,9 @@
+{
+  "roads": [
+    { "name": "online", "baseUrl": "https://provider.example/v1", "model": "a-vision-model", "keyFrom": "env:VISION_API_KEY", "extra": {} },
+    { "name": "local", "baseUrl": "http://127.0.0.1:8080/v1", "model": "a-local-vision-model", "keyFrom": "env:LOCAL_API_KEY", "timeoutMs": 90000 }
+  ],
+  "deny": ["a word that marks a private window"],
+  "ocr": true,
+  "maxSide": 1568
+}

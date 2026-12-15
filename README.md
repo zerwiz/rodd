@@ -34,6 +34,10 @@ required for `getUserMedia`, and ES modules will not load from `file://`.
 | `ui/house.css` | **ours**: the palette only — the layout and the bubbles stay the engine's |
 | `ui/package.json` + lock | the UI's pinned dependencies (`npm run ui:install`) |
 
+## Skydive mode
+
+She can look at the screen and point at things — off by default. See `docs/features/skydive.md`.
+
 ## Limits, stated plainly
 
 - The UI carries the demo's own JS tools (web search, camera) — **not** the house's fourteen
@@ -60,3 +64,5 @@ are **not** committed — `npm run ui:install` fetches them.
   never committed. The vendored project's own documentation (README, CONTEXT, DESIGN, adr, livekit)
   is left out of this repository on purpose — attribution lives here, and Rule 06's change log
   belongs to the house's documents, not to upstream's.
+- **2026-12-15** — Skydive mode (see and point) added: `skydive/`, its switch and tools. Why: to ask about the screen
+  and be shown where something is.

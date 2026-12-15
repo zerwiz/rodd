@@ -36,6 +36,7 @@ const WINDOW_BUTTONS = String(process.env.YMIR_WINDOW_BUTTONS ?? 'on').toLowerCa
 // H7): the face, the tool server's --app-dir and every door the instructions name resolve
 // from YMIR_RUNTIME_DIR / runtime.env. An absent pin is a refusal, said in the window.
 const { resolvePin } = require('./pin');
+const { seatSkydive } = require('./skydive');
 const PIN = resolvePin(process.env);
 const UI = PIN.ui || '';
 const ARM_DOOR = PIN.root ? path.join(PIN.root, 'bin', 'voice', 'rodd-arm.sh') : 'bin/voice/rodd-arm.sh';
@@ -251,11 +252,13 @@ app.whenReady().then(async () => {
     autoHideMenuBar: true,
     // frameless where the platform draws no title bar (see WINDOW_BUTTONS at the top)
     frame: WINDOW_BUTTONS,
-    webPreferences: { contextIsolation: true, sandbox: true },
+    webPreferences: { contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'preload.js') },
     // the rune of the voice (ᛚ Laguz, plan 275): the window wears its own minted icon, as every app's does
     icon: require('path').join(__dirname, '..', 'electron', 'icon.png'),
   });
   win.setTitle('Rödd');
+  // Skydive mode (the screen: look and point). Seated before the page loads, so its tools are there for the session.
+  await seatSkydive(win, { pin: PIN.root, origin: `http://127.0.0.1:${port}` });
   // The engine's UI defaults to a Qwen3-TTS voice ("Aiden"); the house mouth is Kokoro.
   // A saved Qwen voice in localStorage would 404 the synthesiser and silence the answer.
   win.webContents.on('did-finish-load', () => {
@@ -271,6 +274,7 @@ app.whenReady().then(async () => {
       "him; send nothing until he approves the steps. To give work to a worker use hand_over — first call",
       "WITHOUT confirm so he is asked out loud, and only call again with confirm=true after he says yes.",
       "Check context_left on a long conversation so you summarise before the window fills.",
+      "With the screen tools you can watch the screen: skydive_mode on when asked to watch, then screen_look for what is there and screen_point to show where something is. You only point, you never click. Say it plainly when a wall refuses.",
       "cron_jobs says whether the schedule is running and what is on it; plans reads the numbered plan",
       "ledger (a PLAN is not an ERRAND); research sends Huginn out — ask him out loud first, then confirm.",
       "That door resolves the ARM LEASE and prints the holder's pid, generation, state dir and how fresh its heartbeat is.",
