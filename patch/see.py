@@ -12,6 +12,8 @@ it through the same hall login as the page itself: the doors are the page's own 
   POST /api/wake   {"device": id, "loudness": n}   who heard "Hey Vár" best answers: {answer: bool}
   POST /api/state  {"device": id, "state": "awake"|"asleep"|"off"}      GET /api/state: every device's
   POST /api/hear?lang=sv|en   body: a 16-bit mono WAV                           the words in it (whisper)
+  POST /api/speak  {"text": …, "voice": "af_nicole", "lang": "en"}             the house voice (Kokoro) as audio/wav
+  GET  /api/speak/voices                                                       the Kokoro voices the host holds
   GET  /api/see/health        which minds the eyes would ask, and whether the ear can load
 
 What it must never do, and therefore does not:
@@ -30,6 +32,7 @@ import io
 import json
 import logging
 import os
+import re
 import subprocess
 import threading
 import time
@@ -38,7 +41,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 router = APIRouter()
 log = logging.getLogger("rodd.see")
@@ -373,6 +376,87 @@ async def hear(request: Request, lang: str = ""):
         raise HTTPException(status_code=503, detail=f"the ear is not available here: {exc}"[:240])
     out["ms"] = int((_now() - t) * 1000)
     return JSONResponse(out)
+
+
+# ---- the house voice for the phone (the phone's second ask, 2026-12-15) ---------------------------------------
+# The phone used to speak with its own text-to-speech. This door hands it the house's Kokoro instead: the app posts
+# the words, the host asks its own Kokoro engine and returns the WAV. The engine's address is the one value the
+# host already has (KOKORO_URL, else KOKORO_SERVICE_URL, else the engine's loopback default) and never leaves here.
+SPEAK_MAX = 1500             # characters in one request; the app sends one reply at a time
+SPEAK_TIMEOUT = 60
+DEFAULT_VOICE = "af_nicole"
+# Kokoro's first letter is the language, the second the gender. Only these have a Kokoro voice; Swedish has none.
+KOKORO_LANGS = {"a": "en-us", "b": "en-gb"}
+VOICE_RE = re.compile(r"^[a-z]{2}_[a-z0-9]{2,24}$")
+_voices_cache: dict = {"at": 0.0, "list": []}
+
+
+def _kokoro_speech_url() -> str:
+    explicit = os.environ.get("KOKORO_URL", "").strip().rstrip("/")
+    if explicit:
+        return explicit if explicit.endswith("/v1/audio/speech") else explicit + "/v1/audio/speech"
+    base = os.environ.get("KOKORO_SERVICE_URL", "").strip().rstrip("/") or "http://127.0.0.1:8765"
+    return base + "/v1/audio/speech"
+
+
+def speak_plan(body: dict) -> dict:
+    """The Kokoro request for one phone request, or raises HTTPException saying why there is none."""
+    text = str(body.get("text", "")).strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="text is required")
+    if len(text) > SPEAK_MAX:
+        text = text[:SPEAK_MAX]
+    lang = str(body.get("lang", "en"))[:2]
+    if lang not in ("en", ""):
+        # Kokoro has no Swedish voice: say so, so the phone speaks it itself and tells him why
+        raise HTTPException(status_code=422, detail=f"the house voice has no {LANGS.get(lang, lang)} voice")
+    voice = str(body.get("voice", "") or DEFAULT_VOICE)
+    if not VOICE_RE.match(voice) or voice[0] not in KOKORO_LANGS:
+        raise HTTPException(status_code=400, detail="that is not a house voice")
+    return {"model": "kokoro", "input": text, "voice": voice, "lang": KOKORO_LANGS[voice[0]],
+            "response_format": "wav"}
+
+
+@router.post("/api/speak")
+async def speak(request: Request):
+    plan = speak_plan(await _json(request))
+    t = _now()
+    try:
+        async with httpx.AsyncClient(timeout=SPEAK_TIMEOUT) as client:
+            r = await client.post(_kokoro_speech_url(), json=plan)
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail=f"the house voice is not answering: {type(exc).__name__}")
+    if r.status_code != 200 or len(r.content) < 64:
+        raise HTTPException(status_code=503, detail=f"the house voice answered {r.status_code}")
+    log.info("speak: %d chars, %s, %d ms", len(plan["input"]), plan["voice"], int((_now() - t) * 1000))
+    return Response(content=r.content, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
+def _voice_list() -> list[dict]:
+    """The Kokoro voices this host holds, read from the engine's own list (bin/voice/voices.py), kept 10 minutes."""
+    if _voices_cache["list"] and _now() - _voices_cache["at"] < 600:
+        return _voices_cache["list"]
+    root = Path(os.environ.get("YMIR_RUNTIME_DIR") or Path.home() / "ymir-runtime")
+    found: list[dict] = []
+    try:
+        out = subprocess.run(["python3", str(root / "bin" / "voice" / "voices.py"), "list", "--json"],
+                             capture_output=True, text=True, timeout=20)
+        for v in json.loads(out.stdout).get("voices", []):
+            if v.get("id", "")[:1] in KOKORO_LANGS and VOICE_RE.match(v["id"]):
+                found.append({"id": v["id"], "name": v.get("name", v["id"]),
+                              "language": v.get("language", ""), "gender": v.get("gender", "")})
+    except (OSError, ValueError, subprocess.SubprocessError):
+        found = []
+    if not found:
+        found = [{"id": DEFAULT_VOICE, "name": "nicole", "language": "American English", "gender": "female"}]
+    _voices_cache.update(at=_now(), list=found)
+    return found
+
+
+@router.get("/api/speak/voices")
+async def speak_voices():
+    voices = await asyncio.to_thread(_voice_list)
+    return {"default": DEFAULT_VOICE, "voices": voices}
 
 
 @router.get("/api/see/health")

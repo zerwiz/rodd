@@ -19,8 +19,6 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
-import android.speech.tts.TextToSpeech;
-import android.speech.tts.UtteranceProgressListener;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -75,12 +73,10 @@ public class ListenService extends Service {
     private final ExecutorService road = Executors.newSingleThreadExecutor();
     private volatile Voice.State state = Voice.State.OFF;
     private volatile boolean recording;
-    private volatile boolean speaking;
     private volatile Thread ear;
     private Model model;
     private Pilot pilot;
-    private TextToSpeech tts;
-    private boolean ttsReady;
+    private Speaker speaker;
     private final List<String> transcript = new ArrayList<>();
     private long recordStarted;
     private String note = "";
@@ -122,15 +118,11 @@ public class ListenService extends Service {
         super.onCreate();
         instance = this;
         pilot = new Pilot(this, this::say);
-        tts = new TextToSpeech(this, status -> {
-            ttsReady = status == TextToSpeech.SUCCESS;
-            if (!ttsReady) return;
-            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                @Override public void onStart(String id) { speaking = true; }
-                @Override public void onDone(String id) { speaking = false; }
-                @Override public void onError(String id) { speaking = false; }
-                @Override public void onStop(String id, boolean interrupted) { speaking = false; }
-            });
+        // The house voice (Kokoro on Rödd's host) speaks; the phone's own only when he chose it or the house is out
+        // of reach, and then the notification says so (Speaker).
+        speaker = new Speaker(this, new Speaker.Listener() {
+            @Override public void onDone() {}
+            @Override public void onLine(String line) { note = line; show(); }
         });
     }
 
@@ -163,7 +155,7 @@ public class ListenService extends Service {
         state = Voice.State.OFF;
         closeEar();
         pilot.stop();
-        if (tts != null) tts.shutdown();
+        if (speaker != null) speaker.shutdown();
         road.shutdown();
         super.onDestroy();
     }
@@ -203,7 +195,7 @@ public class ListenService extends Service {
         }
         if (next != Voice.State.AWAKE) {
             pilot.stop();
-            if (next == Voice.State.ASLEEP && tts != null) tts.stop();
+            if (next == Voice.State.ASLEEP && speaker != null) speaker.stop();
         }
         show();
         if (changed) tellRoom(next);
@@ -218,7 +210,7 @@ public class ListenService extends Service {
         if (recording) finishRecording();
         ScreenService see = ScreenService.instance;
         if (see != null) see.end();
-        if (tts != null) tts.stop();
+        if (speaker != null) speaker.stop();
         to(Voice.State.OFF);
     }
 
@@ -284,7 +276,7 @@ public class ListenService extends Service {
                     phrase = new ByteArrayOutputStream();
                     words.reset();
                     stopped = false;
-                    own = speaking;
+                    own = speaker != null && speaker.speaking();
                     for (short[] f : preroll) {
                         words.acceptWaveForm(f, f.length);
                         HouseEar.pcm(phrase, f, f.length);
@@ -294,7 +286,7 @@ public class ListenService extends Service {
                 }
                 words.acceptWaveForm(frame, n);
                 HouseEar.pcm(phrase, frame, n);
-                own |= speaking;
+                own |= speaker != null && speaker.speaking();
                 if (!stopped && "stop".equals(new JSONObject(words.getPartialResult()).optString("partial"))) {
                     stopped = true;              // "stop" does not wait for the end of the breath
                     main.post(this::hush);
@@ -364,8 +356,7 @@ public class ListenService extends Service {
 
     private void hush() {
         pilot.stop();
-        if (tts != null) tts.stop();
-        speaking = false;
+        if (speaker != null) speaker.stop();
     }
 
     private void heard(String onDevice, double sure, byte[] pcm, int loudness, boolean herOwn) {
@@ -452,12 +443,8 @@ public class ListenService extends Service {
     void say(String words) {
         note = words;
         show();
-        if (tts != null && ttsReady && state != Voice.State.OFF) {
-            tts.setLanguage("sv".equals(Prefs.lang(this)) ? new Locale("sv", "SE") : Locale.US);
-            speaking = true;
-            if (tts.speak(words, TextToSpeech.QUEUE_FLUSH, null, "rodd-" + System.nanoTime()) != TextToSpeech.SUCCESS) {
-                speaking = false;
-            }
+        if (speaker != null && state != Voice.State.OFF) {
+            speaker.speak(words, Prefs.lang(this));
         }
     }
 

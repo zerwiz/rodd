@@ -46,6 +46,38 @@ final class Prefs {
         p(c).edit().putBoolean("house_first", on).apply();
     }
 
+    /** Which ear listens first: auto, device, online or house. The older yes/no "house first" counts as house. */
+    static String ear(Context c) {
+        String e = p(c).getString("ear", "");
+        if (e.isEmpty()) {
+            return houseFirst(c) ? Ears.HOUSE : Ears.AUTO;
+        }
+        return Ears.clean(e);
+    }
+
+    static void setEar(Context c, String ear) {
+        p(c).edit().putString("ear", Ears.clean(ear)).putBoolean("house_first", Ears.HOUSE.equals(ear)).apply();
+    }
+
+    /** Whose voice speaks the answers: the house's Kokoro (the default) or the phone's own. */
+    static String speech(Context c) {
+        return HouseSpeech.mode(p(c).getString("speech", HouseSpeech.HOUSE));
+    }
+
+    static void setSpeech(Context c, String mode) {
+        p(c).edit().putString("speech", HouseSpeech.mode(mode)).apply();
+    }
+
+    /** The Kokoro voice he picked, or "" for the host's own default. */
+    static String houseVoice(Context c) {
+        String v = p(c).getString("house_voice", "");
+        return HouseSpeech.validVoice(v) ? v : "";
+    }
+
+    static void setHouseVoice(Context c, String id) {
+        p(c).edit().putString("house_voice", HouseSpeech.validVoice(id) ? id : "").apply();
+    }
+
     /** He turned the always-on ear on, so it is offered back after a reboot. */
     static boolean alwaysOn(Context c) {
         return p(c).getBoolean("always_on", false);
