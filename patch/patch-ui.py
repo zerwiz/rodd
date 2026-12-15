@@ -754,6 +754,30 @@ def patch_server() -> None:
     p.write_text(s)
 
 
+# plan 423: the voice gate tells the window which engine answers ({"type": "ymir.engine"}); say it under the caption
+ENGINE_LINE = """      case "ymir.engine": {
+        let line = document.getElementById("rodd-engine");
+        if (!line) {
+          line = document.createElement("p");
+          line.id = "rodd-engine";
+          line.className = "circle-subcaption";
+          document.getElementById("circle-caption")?.insertAdjacentElement("afterend", line);
+        }
+        line.textContent = event.engine === "card" ? "Answering from the graphics card" : "Answering from the CPU, slower";
+        line.title = event.why || "";
+        break;
+      }
+"""
+
+
+def patch_client() -> None:
+    p = UI / "s2s-realtime-client.js"
+    s = p.read_text()
+    anchor = '      case "speech_to_speech.output_audio.visemes": {'
+    if "ymir.engine" not in s and anchor in s:
+        p.write_text(s.replace(anchor, ENGINE_LINE + anchor, 1))
+
+
 def main() -> int:
     if not (UI / "index.html").is_file():
         print(f"patch-ui: no UI at {UI} — run setup.sh first", file=sys.stderr)
@@ -764,6 +788,7 @@ def main() -> int:
     shutil.copytree(HERE.parent / "skydive", UI / "skydive", dirs_exist_ok=True)
     patch_html()
     patch_main()
+    patch_client()
     patch_server()
     print(f"patch-ui: {UI} dressed as Rödd")
     return 0
