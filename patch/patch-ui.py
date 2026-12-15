@@ -32,6 +32,8 @@ HOUSE_BRIEF = " ".join([
     "Before EVERY tool call, first say one short sentence of what you are about to do — 'Let me look at your to-do.',",
     "'One moment, I am reading your mail.' — and only then call the tool, so he is never left in silence while you work.",
     "He may call you Nanna, Rödd, Ymir or Imer — any of those is him addressing you.",
+    "When you have screen tools: skydive_mode on when asked to watch the screen, screen_look for what is there,",
+    "screen_point to show where something is, screen_stop at once when told to stop. Say plainly when a wall refuses.",
     "You DO have hands in this window and you use them: search_home and read_home_file for his own",
     "notes, plans and files (his day and todo are life/personal/me/todo.md); read_mail for Gmail",
     "(scope inbox, sent, drafts or all); read_calendar for his day, calendar_respond to answer an",
@@ -441,7 +443,53 @@ def patch_html() -> None:
         s = re.sub(r'  <!-- rodd: the mind.*?</script>\n', lambda _m: RODD_MIND_JS, s, count=1, flags=re.S)
     else:
         s = s.replace("</body>", RODD_MIND_JS + "</body>", 1)
+    if "rodd: skydive switch" in s:
+        s = re.sub(r"  <!-- rodd: skydive switch.*?</script>\n", lambda _m: SKYDIVE_HTML, s, count=1, flags=re.S)
+    else:
+        s = s.replace("</body>", SKYDIVE_HTML + "</body>", 1)
     p.write_text(s)
+
+
+SKYDIVE_JS = r"""
+// rodd: skydive — the screen tools live in the window's own process (skydive/), reached over its preload bridge;
+// in a plain browser there is no bridge and no screen tool.
+const SKYDIVE = window.roddSkydive || null;
+let SKYDIVE_TOOLS = [];
+if (SKYDIVE) SKYDIVE.defs().then((defs) => { SKYDIVE_TOOLS = defs || []; }).catch(() => {});
+"""
+
+SKYDIVE_RUN = (
+    '  // rodd: skydive run\n'
+    '  if (SKYDIVE && SKYDIVE_TOOLS.some((t) => t.name === name)) {\n'
+    '    setCaption(name === "screen_look" || name === "screen_point" ? "Looking at your screen…" : "Working…", "muted");\n'
+    '    const seen = await SKYDIVE.tool(name, args).catch((err) => ({ output: `the screen tool failed: ${err}` }));\n'
+    '    setCaption("");\n'
+    '    return { output: seen.output };\n'
+    '  }\n'
+)
+
+SKYDIVE_HTML = """  <!-- rodd: skydive switch — the mode's state is always in sight while the screen can be looked at -->
+  <button id="rodd-skydive" type="button" hidden aria-pressed="false" title="Let Nanna look at your screen and point (Escape stops)">Skydive: off</button>
+  <style>
+    #rodd-skydive { position: fixed; left: 14px; bottom: 14px; z-index: 2147483000; font: 600 12px/1 var(--font, system-ui);
+      padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(201,151,63,.45); background: rgba(14,12,9,.85); color: #e8dcc4; cursor: pointer; }
+    #rodd-skydive[aria-pressed="true"] { background: #c9973f; color: #0e0c09; }
+  </style>
+  <script>
+  (function () {
+    var api = window.roddSkydive, b = document.getElementById("rodd-skydive");
+    if (!api || !b) return;
+    function paint(s) {
+      b.hidden = !s.available;
+      b.setAttribute("aria-pressed", s.on ? "true" : "false");
+      b.textContent = s.on ? (s.busy ? "Skydive: looking…" : "Skydive: watching — click to stop") : "Skydive: off — click to watch";
+    }
+    api.onState(paint);
+    api.state().then(paint);
+    b.addEventListener("click", function () { api.tool("skydive_mode", { on: b.getAttribute("aria-pressed") !== "true" }); });
+  })();
+  </script>
+"""
 
 
 def patch_main() -> None:
@@ -476,6 +524,12 @@ def patch_main() -> None:
                       '    const house = await runHouseTool(name, args).catch((err) => ({ output: `the toolbox refused: ${err}` }));\n'
                       '    setCaption("");\n'
                       '    return { output: house.output };', 1)
+    # plan 433: Skydive mode — its tools join the session and run in the window's own process
+    if "rodd: skydive" not in s:
+        s = s.replace("const STORAGE_KEYS = {", SKYDIVE_JS + "\nconst STORAGE_KEYS = {", 1)
+        s = s.replace("  for (const t of HOUSE_TOOLS) defs.push(t);",
+                      "  for (const t of HOUSE_TOOLS) defs.push(t);\n  for (const t of SKYDIVE_TOOLS) defs.push(t);", 1)
+        s = s.replace('  if (!["camera_snapshot"].includes(name)) {', SKYDIVE_RUN + '  if (!["camera_snapshot"].includes(name)) {', 1)
     # plan 271: a failure is a sentence and one action, never `[object Event]`
     if "roddWhy" not in s:
         s = s.replace('import { $, truncateError, DEBUG } from "./ui/dom.js";',
