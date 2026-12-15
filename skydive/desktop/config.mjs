@@ -27,7 +27,12 @@ export function loadConfig(env = process.env) {
   if (!roads.length && env.RODD_SKYDIVE_BASE_URL && env.RODD_SKYDIVE_MODEL) {
     roads = [{ name: 'env', baseUrl: env.RODD_SKYDIVE_BASE_URL, model: env.RODD_SKYDIVE_MODEL, keyFrom: 'env:RODD_SKYDIVE_KEY' }];
   }
+  // other machines, by the name the person says: { "name": { "ssh": "<host alias>" } }
+  const machines = Object.fromEntries(Object.entries(raw.machines || {})
+    .filter(([name, m]) => /^[\w-]+$/.test(name) && /^[\w][\w.@-]*$/.test(m?.ssh || '')));
   return {
+    machines,
+    wake: raw.wake?.python && raw.wake?.model ? { python: String(raw.wake.python), model: String(raw.wake.model) } : null,
     roads: roads.filter((r) => r && r.baseUrl && r.model).map((r) => ({ ...r, name: r.name || r.model, key: readKey(r.keyFrom, env) })),
     deny: Array.isArray(raw.deny) ? raw.deny.filter((d) => typeof d === 'string' && d) : [],
     ocr: raw.ocr !== false,

@@ -4,6 +4,8 @@
     { "name": "local", "baseUrl": "http://127.0.0.1:8080/v1", "model": "a-local-vision-model", "keyFrom": "env:LOCAL_API_KEY", "timeoutMs": 90000 }
   ],
   "deny": ["a word that marks a private window"],
+  "machines": { "another": { "ssh": "an-ssh-alias" } },
+  "wake": { "python": "/path/to/venv/bin/python", "model": "/path/to/vosk-model-small-en-us-0.15" },
   "ocr": true,
   "maxSide": 1568
 }

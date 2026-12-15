@@ -3,6 +3,7 @@
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { app, ipcMain } = require('electron');
+const { seatWake } = require('./wake');
 
 function supported(env = process.env) {
   return process.platform === 'linux' && !!env.HYPRLAND_INSTANCE_SIGNATURE;
@@ -24,19 +25,27 @@ async function seatSkydive(win, { pin, origin }) {
       console.error('[rodd] skydive did not start:', err.message);
     }
   }
-  const state = () => ({ available: !!desk, on: !!desk?.skydive.on, busy: !!desk?.skydive.running });
+  const state = () => ({ available: !!desk, on: !!desk?.skydive.on, busy: !!desk?.skydive.running, asking: !!desk?.skydive.errand?.pending || !!desk?.fleet.asking() });
   ipcMain.handle('skydive:defs', (e) => (desk && fromOurPage(e, origin) ? desk.defs : []));
   ipcMain.handle('skydive:state', () => state());
   ipcMain.handle('skydive:tool', async (e, name, args) => {
     if (!desk || !fromOurPage(e, origin)) return { output: 'the screen cannot be looked at from here' };
     return desk.tool(name, args);
   });
+  // the person's words (their transcript) and their click: the only two things that can say yes
+  ipcMain.handle('skydive:heard', (e, text, partial) => (desk && fromOurPage(e, origin) ? desk.heard(String(text), { partial: !!partial }) : null));
+  ipcMain.handle('skydive:answer', async (e, yes) => {
+    if (!desk || !fromOurPage(e, origin)) return;
+    await desk.answer(!!yes);
+    if (!win.isDestroyed()) win.webContents.send('skydive:changed', state());
+  });
   if (!desk) return;
   desk.skydive.onChange(() => { if (!win.isDestroyed()) win.webContents.send('skydive:changed', state()); });
   win.webContents.on('before-input-event', (_e, input) => {
     if (input.type === 'keyDown' && input.key === 'Escape' && desk.skydive.on) desk.skydive.setMode(false);
   });
-  app.on('before-quit', () => desk.close());
+  await seatWake(win, { config: desk.wake, pin, onSleep: () => desk.skydive.setMode(false) });
+  app.on('before-quit', () => { desk.skydive.setMode(false).catch(() => {}); desk.close(); });
   win.on('closed', () => desk.close());
 }
 

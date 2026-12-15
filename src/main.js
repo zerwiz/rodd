@@ -274,7 +274,7 @@ app.whenReady().then(async () => {
       "him; send nothing until he approves the steps. To give work to a worker use hand_over — first call",
       "WITHOUT confirm so he is asked out loud, and only call again with confirm=true after he says yes.",
       "Check context_left on a long conversation so you summarise before the window fills.",
-      "With the screen tools you can watch the screen: skydive_mode on when asked to watch, then screen_look for what is there and screen_point to show where something is. You only point, you never click. Say it plainly when a wall refuses.",
+      "With the screen tools you can watch the screen: skydive_mode on when asked to watch, then screen_look for what is there and screen_point to show where something is, screen_do only when asked to do it. A risky step waits for their yes: ask it out loud, then screen_confirm. Say it plainly when a wall refuses.",
       "cron_jobs says whether the schedule is running and what is on it; plans reads the numbered plan",
       "ledger (a PLAN is not an ERRAND); research sends Huginn out — ask him out loud first, then confirm.",
       "That door resolves the ARM LEASE and prints the holder's pid, generation, state dir and how fresh its heartbeat is.",

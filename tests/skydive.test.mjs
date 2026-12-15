@@ -5,11 +5,17 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { cleanMarks, parseReply, toPixels } from '../skydive/core/protocol.mjs';
+import { cleanAction, riskOf } from '../skydive/core/actions.mjs';
+import { createInput, globalPoint, wtypeArgs } from '../skydive/desktop/input.mjs';
+import { createFleet, REMOTE } from '../skydive/desktop/fleet.mjs';
+import { sessionEnv } from '../skydive/desktop/cli.mjs';
+import { EventEmitter } from 'node:events';
+import { classify, next, GRAMMAR } from '../skydive/core/wake.mjs';
 import { checkWalls, judgeText } from '../skydive/core/walls.mjs';
 import { ask } from '../skydive/core/model.mjs';
 import { Skydive } from '../skydive/core/session.mjs';
 import { runTool, TOOL_DEFS } from '../skydive/core/tools.mjs';
-import { focusedMonitor, visibleWindows } from '../skydive/desktop/hypr.mjs';
+import { focusedMonitor, hitsWindow, popupBoxes, visibleWindows } from '../skydive/desktop/hypr.mjs';
 import { createOverlay, overlayPayload } from '../skydive/desktop/overlay.mjs';
 import { createDesktopPlatform } from '../skydive/desktop/platform.mjs';
 import { parseTsv, scrubFrame } from '../skydive/desktop/ocr.mjs';
@@ -134,8 +140,8 @@ test('stop ends a look in flight within a second and draws nothing', async () =>
   assert.equal(seen.drawn.length, 0);
 });
 
-test('the tools never offer a click in this phase', () => {
-  assert.deepEqual(TOOL_DEFS.map((t) => t.name), ['skydive_mode', 'screen_look', 'screen_point', 'screen_stop']);
+test('the tools', () => {
+  assert.deepEqual(TOOL_DEFS.map((t) => t.name), ['skydive_mode', 'screen_look', 'screen_point', 'screen_do', 'screen_confirm', 'screen_stop']);
 });
 
 const MONITORS = [{ name: 'A', focused: false, width: 100, height: 100, scale: 1, activeWorkspace: { id: 9 } },
@@ -154,8 +160,9 @@ test('the desktop platform: grim writes to stdout only, and a broken desk door r
   const calls = [];
   const exec = async (cmd, args) => {
     calls.push([cmd, ...args]);
-    if (cmd === 'hyprctl') return Buffer.from(JSON.stringify(args[1] === 'monitors' ? MONITORS : args[1] === 'clients' ? [] : { class: 'foot', title: 't', pid: 0 }));
+    if (cmd === 'hyprctl' && args[1] !== 'layers') return Buffer.from(JSON.stringify(args[1] === 'monitors' ? MONITORS : args[1] === 'clients' ? [] : { class: 'foot', title: 't', pid: 0 }));
     if (cmd === 'grim') return Buffer.from('jpg');
+    if (cmd === 'hyprctl' && args[1] === 'layers') return Buffer.from('{}');
     if (cmd === 'bash' && args[1] === 'holder') return Buffer.from('');
     return Buffer.from('');
   };
@@ -179,7 +186,7 @@ test('the desktop platform: grim writes to stdout only, and a broken desk door r
 test('the overlay starts the layer once and sends pixels over IPC', async () => {
   const calls = []; let started = 0;
   const layer = createOverlay({ dir: '/o', start: () => { started++; return { exitCode: null, kill() {}, on() {} }; },
-    exec: async (cmd, args) => { calls.push(args); return Buffer.from(args.includes('ping') ? 'pong' : 'ok'); } });
+    exec: async (cmd, args) => { calls.push(args); if (!started) throw new Error('not up'); return Buffer.from(args.includes('ping') ? 'pong' : 'ok'); } });
   await layer.draw([{ type: 'box', x1: 0, y1: 0, x2: 500, y2: 500 }], { name: 'S', width: 200, height: 100 });
   await layer.draw([], { name: 'S', width: 200, height: 100 });
   assert.equal(started, 1);
@@ -194,4 +201,200 @@ test('config: roads and keys come from the config folder, never from the tree', 
   assert.deepEqual([c.roads[0].key, c.deny, c.ocr], ['secret', ['x'], true]);
   assert.deepEqual(loadConfig({ XDG_CONFIG_HOME: '/nowhere' }).roads, []);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('popups are blacked out: the whole popup surface, or the top of a full-height column', () => {
+  const m = { name: 'B', x: 100, y: 0, width: 1000, height: 800 };
+  const layers = (h) => ({ B: { levels: { 3: [{ namespace: 'x-notifications', x: 800, y: 0, w: 300, h }], 2: [{ namespace: 'x-bar', x: 100, y: 0, w: 1000, h: 30 }] } } });
+  assert.deepEqual(popupBoxes(layers(90), m, null), [{ x: 700, y: 0, w: 300, h: 90 }]);
+  assert.deepEqual(popupBoxes(layers(800), m, 0), []);
+  assert.equal(popupBoxes(layers(800), m, 2)[0].h, 300);
+  assert.equal(popupBoxes(layers(800), m, null)[0].h, 800);
+});
+
+function hands(replies, { context = calm, moved = false } = {}) {
+  const seen = { done: [], drawn: [], logs: [] };
+  const platform = {
+    context: async () => context,
+    capture: async () => ({ mime: 'image/jpeg', data: 'x', screen: { name: 'S', width: 100, height: 100 } }),
+    draw: async (m) => seen.drawn.push(m), clear: async () => {}, log: (e) => seen.logs.push(e),
+    perform: async (a) => seen.done.push(a), userMoved: async () => moved,
+  };
+  let i = 0;
+  const skydive = new Skydive({ platform, roads: [road], minGapMs: 0, showMs: 0, settleMs: 0, fetchImpl: async () => replyWith(replies[Math.min(i++, replies.length - 1)])() });
+  return { skydive, seen };
+}
+const step = (action) => JSON.stringify({ answer: 'ok', action });
+const DONE = '{"answer":"it is on","done":true}';
+
+test('a safe errand is shown, done one step at a time, and ends on done', async () => {
+  const { skydive, seen } = hands([step({ do: 'click', x: 100, y: 100, label: 'dark mode switch' }), DONE]);
+  await skydive.setMode(true);
+  const r = await skydive.act('turn on dark mode');
+  assert.deepEqual([r.answer, seen.done.length, seen.drawn.length], ['it is on', 1, 1]);
+});
+
+test('a risky step waits: the model cannot confirm itself, the person can', async () => {
+  const { skydive, seen } = hands([step({ do: 'click', x: 1, y: 1, label: 'Send' }), DONE]);
+  await skydive.setMode(true);
+  assert.equal((await skydive.act('write the note')).ask, 'send');
+  assert.equal((await runTool(skydive, 'screen_confirm')).output, 'I have not heard you agree. Shall I?');
+  assert.equal(seen.done.length, 0);
+  await skydive.heard('yes, do it');
+  await skydive.confirm();
+  assert.equal(seen.done.length, 1);
+});
+
+test('"no" drops the step; a sign-in step is never done, even with a yes', async () => {
+  const a = hands([step({ do: 'click', x: 1, y: 1, label: 'Delete' })]);
+  await a.skydive.setMode(true);
+  await a.skydive.act('tidy');
+  await a.skydive.heard('no');
+  assert.equal(a.skydive.errand, null);
+  const b = hands([step({ do: 'click', x: 1, y: 1, label: 'Log in' })]);
+  await b.skydive.setMode(true);
+  assert.equal((await b.skydive.act('open it')).refused, 'signin');
+  assert.equal(b.seen.done.length, 0);
+});
+
+test('typing in a terminal and Return in a chat are risky; a scroll is not', () => {
+  const a = (x) => cleanAction(x);
+  assert.equal(riskOf(a({ do: 'type', text: 'ls' }), { active: win('foot') }), 'shell');
+  assert.equal(riskOf(a({ do: 'key', keys: 'Return' }), { active: win('org.telegram.desktop') }), 'send');
+  assert.equal(riskOf(a({ do: 'click', x: 1, y: 1 }), { goal: 'pay the invoice' }), 'pay');
+  assert.equal(riskOf(a({ do: 'scroll', dy: 3 }), { goal: 'delete all' }), '');
+  assert.equal(riskOf(a({ do: 'click', x: 1, y: 1, label: 'Appearance' }), { goal: 'turn on dark mode', active: win('settings') }), '');
+  assert.equal(cleanAction({ do: 'key', keys: 'super+Return' }), null);
+  assert.equal(cleanAction({ do: 'run', cmd: 'x' }), null);
+});
+
+test('she stops: on the word, when the person takes the pointer, and at a wall', async () => {
+  const slow = hands([step({ do: 'click', x: 1, y: 1 })]);
+  slow.skydive.showMs = 5000;
+  await slow.skydive.setMode(true);
+  const going = slow.skydive.act('x');
+  await new Promise((r) => setTimeout(r, 40));
+  const t = Date.now();
+  await slow.skydive.heard('stop', { partial: true });
+  assert.equal((await going).refused, 'stopped');
+  assert.ok(Date.now() - t < 1000);
+  assert.equal(slow.seen.done.length, 0);
+  const taken = hands([step({ do: 'click', x: 1, y: 1 })], { moved: true });
+  await taken.skydive.setMode(true);
+  assert.equal((await taken.skydive.act('x')).refused, 'taken-over');
+  const busy = hands([step({ do: 'click', x: 1, y: 1 })], { context: { ...calm, deskBusy: 'zoom' } });
+  await busy.skydive.setMode(true);
+  assert.equal((await busy.skydive.act('x')).refused, 'desk');
+  assert.equal(taken.seen.done.length + busy.seen.done.length, 0);
+});
+
+test('"scroll down" starts while the sentence is still being said, once', async () => {
+  const { skydive, seen } = hands([DONE]);
+  await skydive.setMode(true);
+  await skydive.heard('scroll down', { partial: true });
+  await skydive.heard('scroll down a bit', { partial: true });
+  await skydive.heard('scroll down a bit please');
+  assert.deepEqual(seen.done, [{ do: 'scroll', x: 500, y: 500, dy: 5 }]);
+});
+
+test('the hands: global coordinates, key chords, and nothing but the three tools', async () => {
+  assert.deepEqual(globalPoint({ x: 1000, y: 0 }, { x: 100, y: 50, width: 201, height: 101 }), { x: 300, y: 50 });
+  assert.deepEqual(wtypeArgs('ctrl+shift+t'), ['-M', 'ctrl', '-M', 'shift', '-k', 't', '-m', 'shift', '-m', 'ctrl']);
+  const calls = [];
+  const input = createInput({ env: {}, start: () => ({ exitCode: null, kill() {}, on() {} }),
+    exec: async (cmd, args) => { calls.push([cmd, ...args]); return Buffer.from(args[0] === 'cursorpos' ? '10, 10' : 'ok'); } });
+  await input.begin();
+  await input.perform({ do: 'click', x: 0, y: 0, button: 'left' }, { x: 0, y: 0, width: 10, height: 10 });
+  await input.perform({ do: 'type', text: '-rf' }, {});
+  assert.deepEqual(calls.at(-1), ['wtype', '--', '-rf']);
+  assert.ok(calls.some((c) => c[0] === 'ydotool' && c[1] === 'click'));
+  assert.equal(await input.userMoved(), false);
+  input.close();
+});
+
+test('her own window is never clicked, unless another one covers it fullscreen', () => {
+  const m = { name: 'B', x: 0, y: 0, width: 800, height: 600, workspaces: [1] };
+  const own = { class: 'ymir-rodd', mapped: true, workspace: { id: 1 }, at: [0, 0], size: [400, 600], fullscreen: 0 };
+  assert.equal(hitsWindow([own], m, 10, 10, /ymir-rodd/), true);
+  assert.equal(hitsWindow([own], m, 500, 10, /ymir-rodd/), false);
+  assert.equal(hitsWindow([own, { class: 'app', workspace: { id: 1 }, fullscreen: 2 }], m, 10, 10, /ymir-rodd/), false);
+});
+
+test('her own question heard back is not a yes', async () => {
+  const { skydive, seen } = hands([step({ do: 'click', x: 1, y: 1, label: 'Send' }), DONE]);
+  await skydive.setMode(true);
+  const asked = (await skydive.act('note')).answer;
+  assert.ok(!/\byes\b/i.test(asked));
+  for (const echo of [asked, 'yes to do it, or no', 'Yes, that step would send something']) await skydive.heard(echo);
+  assert.equal((await skydive.confirm()).refused, 'no-yes');
+  await skydive.heard('Ja, gör det.');
+  await skydive.confirm();
+  assert.equal(seen.done.length, 1);
+});
+
+function remote(answers) {
+  const seen = { hosts: [], lines: [], killed: 0 };
+  const start = (cmd, args) => {
+    seen.hosts.push(args.at(-2));
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stdin = { on() {}, write: (line) => { seen.lines.push(JSON.parse(line)); const a = answers.shift(); if (a) setImmediate(() => child.stdout.emit('data', JSON.stringify(a) + '\n')); } };
+    child.kill = () => { seen.killed++; child.killed = true; child.emit('exit'); };
+    return child;
+  };
+  return { fleet: createFleet({ machines: { studio: { ssh: 'studio-host' } }, start }), seen };
+}
+
+test('another machine: only a configured name, the request on stdin, the yes taken here', async () => {
+  const { fleet, seen } = remote([{ output: 'would send', ask: 'send' }, { output: 'sent' }]);
+  assert.match((await fleet.tool('screen_do', { machine: 'nowhere', goal: 'x' })).output, /do not know/);
+  assert.equal((await fleet.tool('screen_do', { machine: 'studio', goal: 'send it' })).output, 'On studio: would send');
+  assert.match((await fleet.confirm()).output, /not heard/);
+  fleet.heard('yes');
+  assert.equal((await fleet.confirm()).output, 'On studio: sent');
+  assert.deepEqual(seen.lines.map((l) => [l.name, l.approved, l.args.machine]), [['screen_do', false, undefined], ['screen_do', true, undefined]]);
+  assert.deepEqual(seen.hosts, ['studio-host', 'studio-host']);
+  assert.ok(!REMOTE.includes('send it'));
+});
+
+test('stop ends the run on the other machine at once', async () => {
+  const { fleet, seen } = remote([]);
+  const going = fleet.tool('screen_look', { machine: 'studio', question: 'q' });
+  fleet.heard('stop', { partial: true });
+  assert.match((await going).output, /Stopped/);
+  assert.equal(seen.killed, 1);
+});
+
+test('an SSH run borrows the desktop session; bad machine entries are dropped', () => {
+  assert.equal(sessionEnv('WAYLAND_DISPLAY=wayland-1\nSECRET=x\n', {}).WAYLAND_DISPLAY, 'wayland-1');
+  assert.equal(sessionEnv('SECRET=x', {}).SECRET, undefined);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skycfg-'));
+  fs.mkdirSync(path.join(dir, 'rodd'));
+  fs.writeFileSync(path.join(dir, 'rodd', 'skydive.json'), JSON.stringify({ machines: { a: { ssh: 'host-a' }, b: { ssh: '-oProxyCommand=x' }, 'c d': { ssh: 'h' } } }));
+  assert.deepEqual(Object.keys(loadConfig({ XDG_CONFIG_HOME: dir }).machines), ['a']);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('wake, sleep and off: the phrase alone wakes; from off only a tap brings her back', () => {
+  assert.equal(classify('hey var', 0.9), 'wake');
+  assert.equal(classify('hey var [unk]', 0.9), null);
+  assert.equal(classify('hey there', 1), null);
+  assert.equal(classify('hey var', 0.3), null);
+  assert.equal(classify('bar stop listening', 0.7), 'off');
+  assert.equal(classify('var go to sleep', 0.9), 'sleep');
+  assert.equal(next('asleep', 'wake'), 'awake');
+  assert.equal(next('awake', 'sleep'), 'asleep');
+  assert.equal(next('off', 'wake'), 'off');
+  assert.equal(next('off', 'tap'), 'asleep');
+  assert.ok(GRAMMAR.includes('[unk]'));
+});
+
+test('the accessibility switch is put back as it was', async () => {
+  for (const [was, sets] of [['b false', ['true', 'false']], ['b true', []]]) {
+    const done = [];
+    const p = createDesktopPlatform({ pin: '/p', ymirHome: '/h', stateDir: '/s', config: {}, overlay: { close() {} }, input: { close() {} },
+      exec: async (_c, args) => { if (args[1] === 'set-property') done.push(args.at(-1)); return Buffer.from(was); } });
+    await p.mode(true); await p.mode(false);
+    assert.deepEqual(done, sets);
+  }
 });
