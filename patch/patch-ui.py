@@ -119,7 +119,8 @@ HOUSE_TOOLS_JS = r"""
 // The voice tools are Python doors (bin/voice/voice_tools.py); a browser can only run
 // JavaScript, so bin/voice/voice-toolbox.py serves them over loopback and this forwards
 // every call to it. Same gates, same log, same refusals.
-const TOOLBOX = "http://127.0.0.1:8891";
+// loopback in the desk window; through the gate (a phone) the toolbox is /toolbox on the page's origin (2026-12-13)
+const TOOLBOX = ((typeof location !== "undefined" && location.hostname && !/^(127\.0\.0\.1|localhost|\[?::1\]?)$/.test(location.hostname)) ? new URL("toolbox", location.href).href.replace(/\/$/, "") : "http://127.0.0.1:8891");
 let HOUSE_TOOLS = [];
 
 async function loadHouseTools() {
@@ -267,7 +268,7 @@ RODD_MIND_HTML = """            <div class="field" id="rodd-mind">
 RODD_MIND_JS = """  <!-- rodd: the mind — whose model answers, and where the key lives (never in the repo) -->
   <script>
   (function () {
-    var TOOLBOX = "http://127.0.0.1:8891";
+    var TOOLBOX = ((typeof location !== "undefined" && location.hostname && !/^(127\\.0\\.0\\.1|localhost|\\[?::1\\]?)$/.test(location.hostname)) ? new URL("toolbox", location.href).href.replace(/\\/$/, "") : "http://127.0.0.1:8891");
     var prov = document.getElementById("rodd-head-provider");
     var pick = document.getElementById("rodd-head-pick");
     var other = document.getElementById("rodd-head-other");
@@ -670,7 +671,7 @@ def patch_main() -> None:
                       "  const sess = roddSession; roddSession = null;\n"
                       "  if (!sess || !sess.turns.length) return;\n"
                       "  const body = JSON.stringify({ id: sess.id, started: sess.started, ended: new Date().toISOString(), turns: sess.turns });\n"
-                      "  try { fetch('http://127.0.0.1:8891/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }); } catch {}\n"
+                      "  try { fetch(TOOLBOX + '/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }); } catch {}\n"
                       "}\n"
                       "window.addEventListener('beforeunload', roddSessionEnd);\n\n"
                       "async function teardown() {\n  roddSessionEnd();", 1)

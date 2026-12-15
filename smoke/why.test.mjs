@@ -93,6 +93,20 @@ chk(ex({ type: "error" }, { engine_up: false, engine_starting: true }).cause ===
     offerStart: (r) => offered.push(r) });
   chk(offered.length === 0, "a session that comes back never shows the start button");
 }
+// ── 2026-12-13: through the gate (a phone on rodd.<domain>) the toolbox is /toolbox on the page's origin ──
+import { toolboxBase } from "../patch/why.js";
+import { readFileSync } from "node:fs";
+for (const [loc, want, what] of [
+  [null, "http://127.0.0.1:8891", "no page (a test, a worker): loopback"],
+  [{ hostname: "127.0.0.1", href: "http://127.0.0.1:8892/" }, "http://127.0.0.1:8891", "the desk window: loopback"],
+  [{ hostname: "localhost", href: "http://localhost:8892/" }, "http://127.0.0.1:8891", "localhost: loopback"],
+  [{ hostname: "rodd.example.org", href: "https://rodd.example.org/index.html?v=1" }, "https://rodd.example.org/toolbox", "through the gate: /toolbox on the page's origin"],
+]) chk(toolboxBase(loc) === want, `toolbox: ${what} (${toolboxBase(loc)})`);
+{
+  const patch = readFileSync(new URL("../patch/patch-ui.py", import.meta.url), "utf8");
+  const bare = patch.split("\n").filter((l) => l.includes("127.0.0.1:8891") && !l.includes("location.hostname"));
+  chk(bare.length === 0, `no injected script names the toolbox by loopback alone (${bare.length})`);
+}
 let hits = "";
 try { hits = execSync("grep -rnE '(restart|stop|kill).*(pipewire|wireplumber)' start.sh stop.sh setup.sh src patch --include=*.sh --include=*.js --include=*.py --include=*.mjs | grep -v -E 'never|NEVER|test|law|LAW|//|#' || true", { encoding: "utf8" }); } catch {}
 chk(hits.trim() === "", "never restarts pipewire or wireplumber as a remedy (searched Rödd, the voice door, the guard)");
