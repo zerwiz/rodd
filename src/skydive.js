@@ -45,7 +45,7 @@ async function seatSkydive(win, { pin, origin }) {
     if (input.type === 'keyDown' && input.key === 'Escape' && desk.skydive.on) desk.skydive.setMode(false);
   });
   await seatWake(win, { config: desk.wake, pin, onSleep: () => desk.skydive.setMode(false) });
-  app.on('before-quit', () => desk.close());
+  app.on('before-quit', () => { desk.skydive.setMode(false).catch(() => {}); desk.close(); });
   win.on('closed', () => desk.close());
 }
 

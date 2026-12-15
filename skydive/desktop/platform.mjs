@@ -15,6 +15,7 @@ export function createDesktopPlatform({ pin, ymirHome, stateDir, config, exec = 
   const hands = input || createInput({ exec });
   const layer = overlay || createOverlay({ dir: path.join(HERE, '..', 'overlay') });
   let monitor = null;
+  let turnedOn = false;
   const hypr = async (what) => JSON.parse(String(await exec('hyprctl', ['-j', what], { timeout: 3000 })));
 
   async function deskHolder() {
@@ -88,9 +89,20 @@ export function createDesktopPlatform({ pin, ymirHome, stateDir, config, exec = 
     },
     clear: () => layer.clear(),
     async mode(on) {
-      if (!on) { layer.close(); hands.close(); return; }
-      // ask apps to publish their accessibility tree, so a focused password field can be seen at all
-      try { await exec('busctl', ['--user', 'set-property', 'org.a11y.Bus', '/org/a11y/bus', 'org.a11y.Status', 'IsEnabled', 'b', 'true'], { timeout: 3000 }); } catch { /* no a11y bus here */ }
+      // while the mode is on, apps are asked to publish their accessibility tree, so a focused password field can be
+      // seen at all; the setting is put back as it was when the mode goes off
+      const a11y = ['--user', 'PROP', 'org.a11y.Bus', '/org/a11y/bus', 'org.a11y.Status', 'IsEnabled'];
+      const as = (verb, ...rest) => exec('busctl', [...a11y.map((v) => (v === 'PROP' ? verb : v)), ...rest], { timeout: 3000 });
+      if (!on) { layer.close(); hands.close(); }
+      try {
+        if (on) {
+          turnedOn = String(await as('get-property')).trim() === 'b false';
+          if (turnedOn) await as('set-property', 'b', 'true');
+        } else if (turnedOn) {
+          turnedOn = false;
+          await as('set-property', 'b', 'false');
+        }
+      } catch { /* no a11y bus here */ }
     },
     log(entry) {
       const line = JSON.stringify({ at: new Date().toISOString(), ...entry });

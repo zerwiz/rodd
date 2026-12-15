@@ -388,3 +388,13 @@ test('wake, sleep and off: the phrase alone wakes; from off only a tap brings he
   assert.equal(next('off', 'tap'), 'asleep');
   assert.ok(GRAMMAR.includes('[unk]'));
 });
+
+test('the accessibility switch is put back as it was', async () => {
+  for (const [was, sets] of [['b false', ['true', 'false']], ['b true', []]]) {
+    const done = [];
+    const p = createDesktopPlatform({ pin: '/p', ymirHome: '/h', stateDir: '/s', config: {}, overlay: { close() {} }, input: { close() {} },
+      exec: async (_c, args) => { if (args[1] === 'set-property') done.push(args.at(-1)); return Buffer.from(was); } });
+    await p.mode(true); await p.mode(false);
+    assert.deepEqual(done, sets);
+  }
+});
