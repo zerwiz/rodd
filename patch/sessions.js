@@ -43,7 +43,7 @@ export function addLine(record, d, nowIso) {
   const key = `${d.itemId || ""}|${d.text}`;
   if (record.seen.has(key)) return false;
   record.seen.add(key);
-  record.turns.push({ who: d.role === "user" ? "Allfather" : "Nanna", text: String(d.text).trim(), at: nowIso() });
+  record.turns.push({ who: d.role === "user" ? "Allfather" : "Vár", text: String(d.text).trim(), at: nowIso() });
   return true;
 }
 
@@ -63,7 +63,7 @@ export async function loadConversation(toolbox, id, fetchFn = fetch) {
   return res.json();
 }
 
-/** the talk-to choice: GET gives {host, hosts, voice, brief}; set("") returns him to Nanna */
+/** the talk-to choice: GET gives {host, hosts, voice, brief}; set("") returns him to Vár */
 export async function talkState(toolbox, fetchFn = fetch) {
   const res = await fetchFn(`${toolbox}/talk`, { cache: "no-store" });
   return res.ok ? res.json() : { host: "", hosts: [], brief: "" };
@@ -107,7 +107,7 @@ export function mountMenu({ doc, toolbox, onContinue, onTalk, fetchFn = fetch })
   const fillTalk = async () => {
     const state = await talkState(toolbox, fetchFn).catch(() => ({ host: "", hosts: [] }));
     select.replaceChildren();
-    const choices = [["", "Nanna (this window)"], ...(state.hosts || []).map((h) => [h, `The arm holder on ${h}`])];
+    const choices = [["", "Vár (this window)"], ...(state.hosts || []).map((h) => [h, `The arm holder on ${h}`])];
     for (const [value, label] of choices) {
       const option = doc.createElement("option");
       option.value = value; option.textContent = label; option.selected = value === (state.host || "");
@@ -117,7 +117,7 @@ export function mountMenu({ doc, toolbox, onContinue, onTalk, fetchFn = fetch })
   };
   select.addEventListener("change", async () => {
     const state = await talkSet(toolbox, select.value, fetchFn).catch(() => null);
-    note.textContent = state && state.ok ? (state.host ? `Your words now go to the arm holder on ${state.host}.` : "You are talking to Nanna.") : "That choice was refused.";
+    note.textContent = state && state.ok ? (state.host ? `Your words now go to the arm holder on ${state.host}.` : "You are talking to Vár.") : "That choice was refused.";
     if (state && state.ok) onTalk?.(state);
   });
 

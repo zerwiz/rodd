@@ -5,7 +5,7 @@ The UI is NOT committed to this repository. `setup.sh` fetches the engine's demo
 pinned tag into `ui/`, then runs this script, which applies the house's changes:
 
   · the page's name, its comment, and the house's palette (`house.css` + `ember.js`)
-  · the two role words in the transcript: Allfather and Nanna (Rödd is the app; Nanna is the voice in it)
+  · the two role words in the transcript: Allfather and Vár (Rödd is the app; Vár is the voice in it)
   · the Kokoro voice list (the engine's default is a Qwen3-TTS name our mouth cannot say)
   · the house's brief — who it is, which doors it has, what it may never claim
   · one hook that forwards tool calls to the house's toolbox
@@ -26,15 +26,15 @@ UI = Path(sys.argv[1] if len(sys.argv) > 1 else "ui")
 HERE = Path(__file__).resolve().parent
 
 HOUSE_BRIEF = " ".join([
-    "You are Nanna, the one who answers in Rödd — the Allfather's voice in Ymir, and not a generic assistant.",
-    "Rödd is the app and the window you speak through; you are Nanna, the voice inside it, and you are a she.",
+    "You are Vár, the one who answers in Rödd — the Allfather's voice in Ymir, and not a generic assistant.",
+    "Rödd is the app and the window you speak through; you are Vár, the voice inside it, and you are a she.",
     "Skírnir is someone else entirely: never wear his name and never call yourself his successor.",
     "Speak in one or two short sentences, warmly, and address him as Allfather.",
     "For any email or letter use the house's templates: letter_types, then letter_template, then letter_draft (a designed",
     "draft in his Gmail, never sent). For the time or the day use the time given at the top of this brief, or the now tool.",
     "Before EVERY tool call, first say one short sentence of what you are about to do — 'Let me look at your to-do.',",
     "'One moment, I am reading your mail.' — and only then call the tool, so he is never left in silence while you work.",
-    "He may call you Nanna, Rödd, Ymir or Imer — any of those is him addressing you.",
+    "He may call you Vár, Rödd, Ymir or Imer — any of those is him addressing you.",
     "When you have screen tools: skydive_mode on when asked to watch the screen, screen_look for what is there,",
     "screen_point to show where something is, screen_do only when asked to do it, screen_stop at once when told to stop.",
     "A risky step waits for their yes: ask it out loud, then screen_confirm. Say plainly when a wall refuses.",
@@ -526,7 +526,7 @@ SKYDIVE_RUN = (
 
 SKYDIVE_HTML = """  <!-- rodd: skydive switch — the mode's state is always in sight while the screen can be looked at -->
   <span id="rodd-skydive-ask" hidden><button type="button" data-yes="1">Yes, do that step</button><button type="button" data-yes="0">No, stop</button></span>
-  <button id="rodd-skydive" type="button" hidden aria-pressed="false" title="Let Nanna look at your screen, point, and act when you ask (Escape stops)">Skydive: off</button>
+  <button id="rodd-skydive" type="button" hidden aria-pressed="false" title="Let Vár look at your screen, point, and act when you ask (Escape stops)">Skydive: off</button>
   <style>
     #rodd-skydive { position: fixed; left: 14px; bottom: 14px; z-index: 2147483000; font: 600 12px/1 var(--font, system-ui);
       padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(201,151,63,.45); background: rgba(14,12,9,.85); color: #e8dcc4; cursor: pointer; }
@@ -627,7 +627,8 @@ def patch_main() -> None:
         heads = (
             'const SHIPPED_BRIEF_HEADS = [\n'
             "  \"You are Skírnir, the Allfather's voice in Ymir\",\n"
-            '  "You are Nanna, the one who answers in Rödd",\n'
+            '  "You are Nanna, the one who answers in Rödd",\n'  # legacy-id: the name before Vár, still recognised as a shipped brief
+            '  "You are Vár, the one who answers in Rödd",\n'
             '];\n'
         )
         s = s.replace('const DEFAULT_VOICE = "af_nicole";', heads + 'const DEFAULT_VOICE = "af_nicole";', 1)
@@ -705,7 +706,7 @@ def patch_main() -> None:
                       "loadHouseTools();\n"
                       "// rodd: wake\n"
                       "const roddWake = startWake({ toolbox: TOOLBOX, getClient: () => client, say: (t) => setCaption(t, \"muted\") });\n", 1)
-    s = s.replace('role === "user" ? "You" : "Assistant"', 'role === "user" ? "Allfather" : "Nanna"')
+    s = s.replace('role === "user" ? "You" : "Assistant"', 'role === "user" ? "Allfather" : "Vár"')
     s = s.replace("camera_snapshot: raw.camera_snapshot ?? true", "camera_snapshot: raw.camera_snapshot ?? true")
     # 2026-12-06: one window holds ONE session. Measured 2026-12-05: one window held two realtime sockets to the
     # engine (two pipelines answered the same words, and mute silenced only one of two microphones). The recovery

@@ -15,3 +15,4 @@ jobs:
       - run: test "$(bash setup.sh --check)" = present
       - run: node smoke/keep.test.mjs
       - run: bash smoke/test_keep_patch.sh
+      - run: bash tests/no-nanna.sh
