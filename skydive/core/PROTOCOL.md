@@ -10,7 +10,10 @@ door can import it. Only the platform half differs.
   - `{ type: "box", x1, y1, x2, y2, label }`
   - `{ type: "arrow", x1, y1, x2, y2, label }` — `x2,y2` is the thing pointed at
   - `{ type: "label", x, y, text }`
-- **Reply** — `{ answer, marks }`, at most 12 marks.
+- **Reply** — `{ answer, marks }`, at most 12 marks. Asked to act: `{ answer, done, action }`, one step.
+- **Action** — `{ do: "click", x, y, button, double }` · `{ do: "type", text }` · `{ do: "key", keys }` ·
+  `{ do: "scroll", x, y, dy }` (positive is down), each with `label` and `risk`
+  (`""`, `send`, `delete`, `pay`, `signin`, `outside`, `shell`). `actions.mjs` judges the risk again itself.
 - **Context** — `{ windows: [{app,title}], active, passwordFocused: true|false|null, deskBusy: "", sealed: "" }`.
   A context that cannot be read refuses.
 
@@ -22,8 +25,10 @@ door can import it. Only the platform half differs.
 | `capture()` | `grim`, to stdout | MediaProjection |
 | `scrub()` | tesseract, on the device | an on-device text reader, or the node tree |
 | `draw()` / `clear()` | a Quickshell layer-shell surface | a click-through `SYSTEM_ALERT_WINDOW` overlay |
+| `perform()` / `userMoved()` | `wtype`, `ydotool`, the Hyprland cursor | an AccessibilityService |
 | `log()` | one line per act | the same |
 
 The walls (`walls.mjs`), the model road (`model.mjs`), the mode and its stop (`session.mjs`) and the tools the voice
 mind is given (`tools.mjs`) are the same everywhere. A device that sends frames to a server door for the model call
-keeps its own walls: they run before the frame leaves the device.
+keeps its own walls: they run before the frame leaves the device. A yes comes only from the person's transcript or
+tap (`session.heard` / `session.approve`), never from the model.

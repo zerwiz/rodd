@@ -6,7 +6,16 @@ Off until you turn it on: say "watch my screen", or click the **Skydive** switch
 - "Where do I turn on dark mode?" — she draws a box or an arrow on it. The drawing takes no clicks and fades.
 - "Stop" clears the drawing. Escape in her window switches the mode off.
 
-She only points in this version; she never clicks or types.
+## Doing it
+
+"Do it", "turn that on": she takes one step at a time, draws where she is about to act, then does it, and looks again.
+
+- **A yes is needed** before anything that sends, deletes, pays, reaches outside, or runs in a terminal. It must be
+  your own yes, heard in your voice or clicked in her window; the model cannot confirm for you. One yes covers one
+  request. She never signs in.
+- **Stopping:** say "stop", press Escape in her window, or just move the pointer.
+- "Scroll down" starts before you finish the sentence.
+- She does not click in her own window.
 
 ## When she will not look
 
@@ -20,7 +29,8 @@ caught by its title or by what the picture reads. Window titles are all she know
 
 ## Setting it up
 
-Needs Linux with Hyprland, `grim`, `quickshell`, `tesseract` and ImageMagick. Copy `config/skydive.example.json` to
+Needs Linux with Hyprland, `grim`, `quickshell`, `tesseract` and ImageMagick; acting also needs `wtype`, `ydotool`
+(with write access to `/dev/uinput`). Copy `config/skydive.example.json` to
 `~/.config/rodd/skydive.json` and name your vision model. Any OpenAI-compatible endpoint that takes images works;
 roads are tried in order, so put the online one first and a local one after it. Every look is logged (what, where,
 why — never the picture) in `~/.local/state/rodd/skydive.jsonl`.

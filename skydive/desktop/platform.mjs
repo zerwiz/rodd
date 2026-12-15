@@ -7,10 +7,12 @@ import { run } from './exec.mjs';
 import { focusedMonitor, popupBoxes, visibleWindows } from './hypr.mjs';
 import { blankArgs, scrubFrame } from './ocr.mjs';
 import { createOverlay } from './overlay.mjs';
+import { createInput } from './input.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-export function createDesktopPlatform({ pin, ymirHome, stateDir, config, exec = run, overlay } = {}) {
+export function createDesktopPlatform({ pin, ymirHome, stateDir, config, exec = run, overlay, input } = {}) {
+  const hands = input || createInput({ exec });
   const layer = overlay || createOverlay({ dir: path.join(HERE, '..', 'overlay') });
   let monitor = null;
   const hypr = async (what) => JSON.parse(String(await exec('hyprctl', ['-j', what], { timeout: 3000 })));
@@ -47,6 +49,12 @@ export function createDesktopPlatform({ pin, ymirHome, stateDir, config, exec = 
     return exec('magick', ['-', '-fill', 'black', ...blankArgs(boxes), 'jpeg:-'], { input: bytes, signal });
   }
 
+  // her own window holds the yes button: a hand that could press it would confirm itself
+  async function onOwnWindow(action, screen) {
+    const x = (action.x / 1000) * screen.width, y = (action.y / 1000) * screen.height;
+    return visibleWindows(await hypr('clients'), screen).some((w) => /ymir-rodd/i.test(w.app) && x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h);
+  }
+
   return {
     async context() {
       const [monitors, clients, active, deskBusy] = await Promise.all([hypr('monitors'), hypr('clients'), hypr('activewindow'), deskHolder()]);
@@ -70,9 +78,17 @@ export function createDesktopPlatform({ pin, ymirHome, stateDir, config, exec = 
     },
     scrub: config.ocr ? (frame) => scrubFrame(frame, { exec }) : undefined,
     draw: (marks, frame) => layer.draw(marks, frame.screen),
+    startAct: () => hands.begin(),
+    userMoved: () => hands.userMoved(),
+    async perform(action, frame, signal) {
+      const screen = frame?.screen || monitor;
+      if (!screen) throw new Error('no monitor');
+      if (action.do === 'click' && await onOwnWindow(action, screen)) throw new Error('that is my own window, and I do not click it');
+      await hands.perform(action, screen, signal);
+    },
     clear: () => layer.clear(),
     async mode(on) {
-      if (!on) { layer.close(); return; }
+      if (!on) { layer.close(); hands.close(); return; }
       // ask apps to publish their accessibility tree, so a focused password field can be seen at all
       try { await exec('busctl', ['--user', 'set-property', 'org.a11y.Bus', '/org/a11y/bus', 'org.a11y.Status', 'IsEnabled', 'b', 'true'], { timeout: 3000 }); } catch { /* no a11y bus here */ }
     },
@@ -86,6 +102,6 @@ export function createDesktopPlatform({ pin, ymirHome, stateDir, config, exec = 
         exec('bash', [runes, 'rodd', 'skydive', '--message', message], { timeout: 15000 }).catch(() => {});
       }
     },
-    close: () => layer.close(),
+    close: () => { layer.close(); hands.close(); },
   };
 }

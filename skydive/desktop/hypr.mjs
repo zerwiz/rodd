@@ -15,7 +15,7 @@ export function focusedMonitor(monitors) {
 export function visibleWindows(clients, monitor) {
   const shown = new Set(monitor.workspaces);
   return clients.filter((c) => c.mapped !== false && !c.hidden && shown.has(c.workspace?.id))
-    .map((c) => ({ app: c.class || '', title: c.title || '' }));
+    .map((c) => ({ app: c.class || '', title: c.title || '', ...(c.at && c.size ? { x: c.at[0] - monitor.x, y: c.at[1] - monitor.y, w: c.size[0], h: c.size[1] } : {}) }));
 }
 
 /**
