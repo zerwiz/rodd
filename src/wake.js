@@ -7,9 +7,11 @@ const { spawn, execFile } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { app } = require('electron');
 
-// the page's own controls: the orb starts a conversation, the stop button ends it
-const WAKE_JS = "(() => { const s = document.getElementById('stop-btn'); if (!s || s.offsetParent === null) document.getElementById('circle-btn')?.click(); })()";
-const SLEEP_JS = "(() => { document.getElementById('stop-btn')?.click(); })()";
+// the page's own controls (the engine's face): the orb, #main-circle, starts a conversation while it is state-idle;
+// the stop button, #stop-btn, ends one
+const WAKE_JS = "(() => { const c = document.getElementById('main-circle'); if (c && c.classList.contains('state-idle')) c.click(); })()";
+// the stop button is always laid out and only faded out when idle, so "is it there" is its opacity, not offsetParent
+const SLEEP_JS = "(() => { const s = document.getElementById('stop-btn'); if (s && getComputedStyle(s).opacity !== '0') s.click(); })()";
 const BADGE = (state) => `(() => { let b = document.getElementById('rodd-wake'); if (!b) { b = document.createElement('div'); b.id = 'rodd-wake'; b.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:2147483000;font:600 12px system-ui;color:#e8dcc4;background:rgba(14,12,9,.85);border:1px solid rgba(201,151,63,.45);border-radius:999px;padding:8px 12px;cursor:pointer'; b.onclick = () => { document.title = 'Rödd · wake-tap ' + Date.now(); }; document.body.appendChild(b); } b.textContent = ${JSON.stringify({ awake: 'Awake', asleep: 'Asleep — listening for “Hey Vár”', off: 'Wake word off — click to turn on' })}[${JSON.stringify(state)}]; })()`;
 
 async function seatWake(win, { config, onSleep, pin }) {
