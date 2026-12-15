@@ -1,6 +1,6 @@
 """speak_door_test.py — /api/speak and /api/speak/voices on the host (see.py), against a fake Kokoro.
 
-Run with the engine's own python:  ~/venvs/s2s/bin/python -m unittest tests/speak_door_test.py
+Run with the engine's own python, or python3 with fastapi and httpx installed.
 """
 import importlib.util
 import json
