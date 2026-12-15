@@ -46,3 +46,7 @@ html.rodd-text-only #cam-pip { display: none !important; }
 .rodd-engine-btn:hover { border-color: var(--accent); color: var(--accent); }
 .rodd-engine-btn:disabled { opacity: .68; cursor: default; }
 .rodd-engine-btn[hidden] { display: none; }
+
+/* rodd: keep every box — the stack holds the whole conversation, so it scrolls and no box is squeezed */
+.bubble-stack { max-height: calc(100vh - 220px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.bubble-stack > .bubble { flex-shrink: 0; }
