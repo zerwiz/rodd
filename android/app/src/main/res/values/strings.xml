@@ -9,9 +9,9 @@
     <string name="out_of_reach_offline">This phone is not on the network.\n\nTap here to try again.</string>
     <string name="menu_powers">Phone powers: the microphone on every field</string>
     <string name="menu_help">Help me: share the screen with Rödd</string>
-    <string name="a11y_label">Rödd: microphone on every text field</string>
-    <string name="a11y_summary">A small microphone beside the text field you tap. Speak, and the words are typed in.</string>
-    <string name="a11y_description">When you tap a text field in any app, Rödd shows a small microphone beside it. Tap the microphone and speak; your words are typed into that field. Long-press it to switch between Swedish and English.\n\nTo do this, Rödd reads which field has focus and the text in it, so it can put your words in the right place. It never shows the microphone on a password field, it keeps nothing, and it sends nothing anywhere unless you choose the house voice, which hears only what you say after you tap the microphone.</string>
+    <string name="a11y_label">Rödd: your words and her hands</string>
+    <string name="a11y_summary">A microphone beside text fields, and, when you ask, Rödd reads the screen, points and taps.</string>
+    <string name="a11y_description">When you tap a text field in any app, Rödd shows a small microphone beside it. Tap the microphone and speak; your words are typed into that field. Long-press it to switch between Swedish and English.\n\nTo do this, Rödd reads which field has focus and the text in it, so it can put your words in the right place. It never shows the microphone on a password field, and it keeps nothing.\n\nWhen you ask Rödd about the screen, the text on it and, if you let her see it, one picture go to your own Rödd host. She can point, and when you say “do it” she taps, scrolls and types. She stays out of banking, password and authenticator apps, pauses on password fields and never signs in. While her marks are on the screen, volume down stops her.</string>
     <string name="mic_channel">Listening</string>
     <string name="mic_listening">Rödd is listening for the text field</string>
     <string name="stop">Stop</string>

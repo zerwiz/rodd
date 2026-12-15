@@ -6,6 +6,11 @@ it through the same hall login as the page itself: the doors are the page's own 
   POST /api/see    {"session": id, "frame": "data:image/jpeg;base64,…"}        keep the newest frame
                    {"session": id, "text": "what do I tap?", "lang": "sv"|"en"} answer about that frame
                    {"session": id, "end": true}                                 forget the session now
+  POST /api/see    {"session": id, "question": …, "context": …, "frame": {mime,data,width,height}, "lang": …}
+                   Skydive on the phone (plan 433): {answer, marks, actions}, through skydive/door.mjs; nothing kept
+  POST /api/record {"started": ms, "lang": …, "lines": […]}   "record this": filed as a meeting and noted in the well
+  POST /api/wake   {"device": id, "loudness": n}   who heard "Hey Vár" best answers: {answer: bool}
+  POST /api/state  {"device": id, "state": "awake"|"asleep"|"off"}      GET /api/state: every device's
   POST /api/hear?lang=sv|en   body: a 16-bit mono WAV                           the words in it (whisper)
   GET  /api/see/health        which minds the eyes would ask, and whether the ear can load
 
@@ -25,6 +30,7 @@ import io
 import json
 import logging
 import os
+import subprocess
 import threading
 import time
 import wave
@@ -164,12 +170,123 @@ async def _ask(sid: str, s: dict, text: str, lang: str) -> dict:
     raise HTTPException(status_code=502, detail="no mind answered: " + "; ".join(tried))
 
 
-@router.post("/api/see")
-async def see(request: Request):
+# ---- Skydive on the phone (plan 433) -----------------------------------------------------------------
+
+# patch-ui.py copies skydive/ beside this file; in the repository it sits one level up.
+SKYDIVE = next((d for d in (Path(__file__).resolve().parent / "skydive",
+                            Path(__file__).resolve().parent.parent / "skydive") if (d / "door.mjs").is_file()), None)
+WAKE_WINDOW = 1.2            # seconds in which two devices that heard one "Hey Vár" are compared
+_wakes: list[dict] = []
+_states: dict[str, dict] = {}
+
+
+async def _skydive(body: dict) -> dict:
+    if SKYDIVE is None:
+        raise HTTPException(status_code=503, detail="the Skydive core is not installed on this host")
+    frame = body.get("frame")
+    if frame is not None and (not isinstance(frame, dict) or len(str(frame.get("data") or "")) > FRAME_MAX * 4 // 3):
+        raise HTTPException(status_code=413, detail="the frame is too large")
+    proc = await asyncio.create_subprocess_exec(
+        os.environ.get("RODD_NODE", "node"), str(SKYDIVE / "door.mjs"),
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    try:
+        out, err = await asyncio.wait_for(proc.communicate(json.dumps(body).encode()), timeout=100)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.wait()
+        raise HTTPException(status_code=504, detail="no mind answered in time")
+    if proc.returncode != 0:
+        raise HTTPException(status_code=502, detail=err.decode("utf-8", "replace")[:200])
+    reply = json.loads(out)
+    log.info("skydive: answered by %s (frame: %s)", reply.get("road"), bool(frame))
+    return reply
+
+
+async def _json(request: Request) -> dict:
     try:
         body = await request.json()
     except Exception:
         raise HTTPException(status_code=400, detail="a JSON body is required")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="a JSON object is required")
+    return body
+
+
+@router.post("/api/wake")
+async def wake(request: Request):
+    body = await _json(request)
+    mine = {"device": str(body.get("device") or "")[:40], "loudness": int(body.get("loudness") or 0), "at": _now()}
+    _wakes[:] = [w for w in _wakes if mine["at"] - w["at"] < WAKE_WINDOW] + [mine]
+    await asyncio.sleep(WAKE_WINDOW / 2)
+    heard = [w for w in _wakes if abs(w["at"] - mine["at"]) < WAKE_WINDOW]
+    best = max(heard or [mine], key=lambda w: (w["loudness"], w["device"]))
+    return {"answer": best["device"] == mine["device"]}
+
+
+@router.post("/api/state")
+async def set_state(request: Request):
+    body = await _json(request)
+    state = body.get("state")
+    device = str(body.get("device") or "")[:40]
+    if state not in ("awake", "asleep", "off") or not device:
+        raise HTTPException(status_code=400, detail="a device and a state are required")
+    if len(_states) >= 32 and device not in _states:
+        del _states[min(_states, key=lambda k: _states[k]["at"])]
+    _states[device] = {"state": state, "at": _now()}
+    return {"ok": True}
+
+
+@router.get("/api/state")
+def get_state():
+    return {k: v["state"] for k, v in _states.items()}
+
+
+def _file_recording(started: float, lines: list[str]) -> str:
+    """One meeting folder on the home's shelf, then Snotra's ladder and one line in the well."""
+    root = Path(os.environ.get("YMIR_ROOT") or Path.home() / "ymir-runtime")
+    home = os.environ.get("YMIR_HOME")
+    if not home:
+        got = subprocess.run(["bash", "-c", '. "$1/bin/vault/hoard-lib.sh" && ymir_home_root H && printf %s "$H"',
+                              "_", str(root)], capture_output=True, text=True, timeout=15)
+        home = got.stdout.strip()
+    if not home or not Path(home).is_dir():
+        raise RuntimeError("the home could not be resolved on this host")
+    when = time.localtime(started)
+    name = time.strftime("%Y-%m-%d-phone-%H%M%S", when)
+    folder = Path(home) / "life" / "meetings" / "self" / name
+    folder.mkdir(parents=True, exist_ok=True)
+    head = f"# Recorded on the phone, {time.strftime('%Y-%m-%d %H:%M', when)}\n\n"
+    (folder / "transcript.md").write_text(head + "\n".join(lines) + "\n", encoding="utf-8")
+    env = {**os.environ, "YMIR_HOME": home}
+    quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "env": env, "start_new_session": True}
+    ladder, well = root / "bin/records/snotra-ladder.sh", root / "bin/records/well-write.sh"
+    if ladder.is_file():
+        subprocess.Popen(["bash", str(ladder), "run", str(folder)], **quiet)
+    if well.is_file():
+        subprocess.Popen(["bash", str(well), "observe", f"A talk was recorded on the phone: meeting {name}.",
+                          "--store", "episodic", "--source", "rodd", "--key", f"rodd-record-{name}"], **quiet)
+    return name
+
+
+@router.post("/api/record")
+async def record(request: Request):
+    body = await _json(request)
+    lines = [str(x)[:2000] for x in (body.get("lines") or []) if str(x).strip()][:5000]
+    if not lines:
+        raise HTTPException(status_code=400, detail="nothing was recorded")
+    try:
+        started = float(body.get("started") or 0) / 1000 or time.time()
+        name = await asyncio.to_thread(_file_recording, started, lines)
+    except (OSError, RuntimeError, ValueError, OverflowError, subprocess.SubprocessError) as exc:
+        raise HTTPException(status_code=503, detail=f"the recording was not filed: {exc}"[:200])
+    return {"filed": name}
+
+
+@router.post("/api/see")
+async def see(request: Request):
+    body = await _json(request)
+    if body.get("question"):
+        return await _skydive(body)
     sid = str(body.get("session") or "").strip()
     if not sid or len(sid) > 80:
         raise HTTPException(status_code=400, detail="a session id is required")

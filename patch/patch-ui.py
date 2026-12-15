@@ -747,6 +747,8 @@ def main() -> int:
         return 2
     for name in ("house.css", "ember.js", "why.js", "see.py"):
         shutil.copy2(HERE / name, UI / name)
+    # the phone's Skydive door runs the shared core (plan 433); the desktop half gives it the road config
+    shutil.copytree(HERE.parent / "skydive", UI / "skydive", dirs_exist_ok=True)
     patch_html()
     patch_main()
     patch_server()

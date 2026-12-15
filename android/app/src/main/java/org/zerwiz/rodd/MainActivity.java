@@ -366,6 +366,11 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        // the always-on ear he turned on comes back when the app does (a reboot, a kill)
+        if (Prefs.alwaysOn(this) && ListenService.instance == null
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            ListenService.start(this);
+        }
     }
 
     @Override

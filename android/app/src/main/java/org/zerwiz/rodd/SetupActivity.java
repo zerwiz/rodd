@@ -28,6 +28,7 @@ import android.widget.TextView;
 public class SetupActivity extends Activity {
 
     private static final int ASK = 21;
+    static final String EXTRA_START = "start_ear";
 
     private LinearLayout list;
 
@@ -41,11 +42,60 @@ public class SetupActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (getIntent().getBooleanExtra(EXTRA_START, false)) {
+            getIntent().removeExtra(EXTRA_START);
+            turnOn();
+        }
         draw();     // a switch turned on in Settings shows as on when he comes back
     }
 
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    /** The always-on ear, the screen and the walls (plan 433). */
+    private void alwaysOn() {
+        heading("Always on: Hey Vár");
+        text("Rödd waits for \"Hey Vár\". Until then no sound leaves the phone. Awake, she writes what you say on "
+           + "your own Rödd host. Say \"record this\", \"go to sleep\" or \"stop listening\". A notification and "
+           + "Android's green dot show whenever she listens. Recording others? Tell them.");
+        button(ListenService.instance == null ? "Turn her on" : "Turn her off", v -> {
+            if (ListenService.instance == null) {
+                turnOn();
+            } else {
+                Prefs.setAlwaysOn(this, false);
+                startService(new Intent(this, ListenService.class).setAction(ListenService.ACTION_QUIT));
+            }
+            v.postDelayed(this::draw, 600);
+        });
+        button("Let her see the screen", v -> startActivity(new Intent(this, SeeActivity.class)));
+        button(Prefs.floatMic(this) ? "Floating microphone: on" : "Floating microphone: off", v -> {
+            Prefs.setFloatMic(this, !Prefs.floatMic(this));
+            draw();
+        });
+        text("Banking, password and authenticator apps are always left alone. More apps to leave alone, "
+           + "one name per line:");
+        EditText deny = new EditText(this);
+        deny.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        deny.setText(Prefs.deny(this));
+        deny.setOnFocusChangeListener((v, has) -> {
+            if (!has) Prefs.setDeny(this, deny.getText().toString());
+        });
+        list.addView(deny);
+        button("Save the list", v -> Prefs.setDeny(this, deny.getText().toString()));
+    }
+
+    private void turnOn() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+                || Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(Build.VERSION.SDK_INT >= 33
+                    ? new String[] { Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS }
+                    : new String[] { Manifest.permission.RECORD_AUDIO }, ASK);
+            return;
+        }
+        Prefs.setAlwaysOn(this, true);
+        ListenService.start(this);
     }
 
     private void draw() {
@@ -58,6 +108,8 @@ public class SetupActivity extends Activity {
         heading("Rödd's phone powers");
         text("A small microphone appears beside any text field you tap, in any app. Tap it, speak, and the "
            + "words are typed in while you talk. Android asks for a few switches first; each is one tap away.");
+
+        alwaysOn();
 
         boolean mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
         boolean overlay = Settings.canDrawOverlays(this);

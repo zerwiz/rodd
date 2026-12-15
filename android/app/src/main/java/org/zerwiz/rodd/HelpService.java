@@ -110,6 +110,7 @@ public class HelpService extends Service {
             return START_NOT_STICKY;
         }
         running = true;
+        ListenService.hold("help", true);
         lang = Prefs.lang(this);
         cookie = House.cookie();
         worker = new HandlerThread("rodd-help");
@@ -142,6 +143,7 @@ public class HelpService extends Service {
     private void stopHelp() {
         boolean was = running;
         running = false;
+        ListenService.hold("help", false);
         if (dictation != null) {
             dictation.cancel();
             dictation = null;

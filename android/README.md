@@ -38,11 +38,30 @@ Inside the app, the settings show the app's own version beside the newest one.
 | `HouseEar.java` | the house voice: cuts his speech at pauses and sends each phrase to `/api/hear` |
 | `HelpActivity.java`, `HelpService.java` | Help me: the consent, the screen frames, his voice, Rödd's spoken answer |
 | `House.java` | the one road to Rödd's doors: the page's own origin, with the window's sign-in cookie |
-| `app/build.gradle.kts` | one module, no third-party libraries: no AndroidX, no Capacitor, no bundler |
+| `app/build.gradle.kts` | one module; the only libraries are Vosk and JNA (the wake word): no AndroidX, no Capacitor, no bundler |
 | `res/` | the palette the page already wears (stone, bone, bronze) and Rödd's own icon |
 
 The APK is about 30 kB, because it carries no runtime the phone does not already have: the WebView
 is the system's own Chromium.
+
+## Skydive and the always-on ear (plan 433)
+
+| Part | What it does |
+|---|---|
+| `ListenService.java` | microphone foreground service: Vosk wake grammar on the phone, awake/asleep/off, "record this" |
+| `Voice.java`, `Vad.java` | the phrases and states; the energy gate that keeps the recogniser idle in a quiet room |
+| `ScreenService.java`, `SeeActivity.java` | mediaProjection foreground service, one frame a second, in memory |
+| `Pilot.java`, `Gate.java` | one question, the walls, `/api/see`, marks; actions held until "do it" |
+| `PointerOverlay.java` | click-through boxes, arrows and labels (an accessibility overlay) |
+| `FieldMicService.java` | also reads the node tree and taps, scrolls and types |
+| `Walls.java`, `Marks.java` | the phone's copy of `skydive/core` walls and shapes |
+
+Host doors (`patch/see.py`): `/api/see` (with `question`, it runs `skydive/door.mjs`, which uses the shared core and
+the roads in `~/.config/rodd/skydive.json`; the host needs `node` 20 or newer), `/api/record`, `/api/wake`,
+`/api/state`.
+
+The wake model (`vosk-model-small-en-us-0.15`, Apache-2.0, 40 MB) is downloaded at build time, checked by SHA-256
+and packed into the APK; it is never committed. Unit tests: `./gradlew :app:testDebugUnitTest`.
 
 ## Why this shell and not a Trusted Web Activity or Capacitor
 
@@ -180,6 +199,9 @@ repository. `RODD_HEAR_MODEL` (default `small`) picks the whisper model.
 - It never loads plain http, and it never opens a second window.
 
 ## CHANGE LOG
+
+- **2026-12-15** — plan 433 phone side (errand sindri-build-plan-433-s-phone-s): added *Skydive and the always-on
+  ear*; the app now carries Vosk and JNA (before: no third-party libraries).
 
 - **2026-12-13** — plan 420 phases 2 to 4: the phone powers (the field microphone, fast dictation with
   three ears, Help me), the doors `/api/see` and `/api/hear`, the one-name release asset and the link in

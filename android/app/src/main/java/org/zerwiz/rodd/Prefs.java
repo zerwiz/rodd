@@ -46,6 +46,40 @@ final class Prefs {
         p(c).edit().putBoolean("house_first", on).apply();
     }
 
+    /** He turned the always-on ear on, so it is offered back after a reboot. */
+    static boolean alwaysOn(Context c) {
+        return p(c).getBoolean("always_on", false);
+    }
+
+    static void setAlwaysOn(Context c, boolean on) {
+        p(c).edit().putBoolean("always_on", on).apply();
+    }
+
+    /** His own deny words, one per line or comma, on top of the built-in banking and password apps. */
+    static String deny(Context c) {
+        return p(c).getString("deny", "");
+    }
+
+    static void setDeny(Context c, String words) {
+        p(c).edit().putString("deny", words).apply();
+    }
+
+    static boolean floatMic(Context c) {
+        return p(c).getBoolean("float_mic", false);
+    }
+
+    static void setFloatMic(Context c, boolean on) {
+        p(c).edit().putBoolean("float_mic", on).apply();
+    }
+
+    static String device(Context c) {
+        return p(c).getString("device", "");
+    }
+
+    static void setDevice(Context c, String id) {
+        p(c).edit().putString("device", id).apply();
+    }
+
     static boolean setupSeen(Context c) {
         return p(c).getBoolean("setup_seen", false);
     }

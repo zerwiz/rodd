@@ -48,8 +48,8 @@ android {
         applicationId = "org.zerwiz.rodd"
         minSdk = 26            // Android 8: a WebView with AudioWorklet, getUserMedia and cookies persisted
         targetSdk = 34
-        versionCode = 5
-        versionName = "0.4.0"
+        versionCode = 6
+        versionName = "0.5.0"
 
         buildConfigField("String", "RODD_URL", "\"$roddUrl\"")
         buildConfigField("String", "HALL_LOGIN_URL", "\"$hallLoginUrl\"")
@@ -85,6 +85,10 @@ android {
         }
     }
 
+    // one speech model ships inside the APK, fetched at build time and never committed
+    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("wake-assets"))
+    defaultConfig.ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+
     buildFeatures {
         buildConfig = true
     }
@@ -98,4 +102,44 @@ android {
         abortOnError = false
         checkReleaseBuilds = false
     }
+}
+
+// ---- the wake word's model (plan 433): Vosk, small English, Apache-2.0 ---------------------------
+val wakeModel = "vosk-model-small-en-us-0.15"
+val wakeSha = "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498"
+val wakeZip = layout.buildDirectory.file("wake-download/$wakeModel.zip")
+
+val fetchWakeModel by tasks.registering {
+    outputs.file(wakeZip)
+    doLast {
+        val zip = wakeZip.get().asFile
+        fun sha() = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(zip.readBytes()).joinToString("") { "%02x".format(it) }
+        if (!zip.isFile || sha() != wakeSha) {
+            zip.parentFile.mkdirs()
+            uri("https://alphacephei.com/vosk/models/$wakeModel.zip").toURL().openStream().use { input ->
+                zip.outputStream().use { input.copyTo(it) }
+            }
+        }
+        if (sha() != wakeSha) throw GradleException("the wake model's checksum does not match")
+    }
+}
+
+val unpackWakeModel by tasks.registering(Sync::class) {
+    dependsOn(fetchWakeModel)
+    from(zipTree(wakeZip)) {
+        eachFile { relativePath = RelativePath(true, "model-en", *relativePath.segments.drop(1).toTypedArray()) }
+        includeEmptyDirs = false
+    }
+    into(layout.buildDirectory.dir("wake-assets"))
+}
+
+tasks.named("preBuild") { dependsOn(unpackWakeModel) }
+
+dependencies {
+    implementation("com.alphacephei:vosk-android:0.3.75")
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

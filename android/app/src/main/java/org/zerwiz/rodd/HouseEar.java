@@ -157,7 +157,7 @@ final class HouseEar {
         }
     }
 
-    private static void pcm(ByteArrayOutputStream out, short[] f, int n) {
+    static void pcm(ByteArrayOutputStream out, short[] f, int n) {
         ByteBuffer b = ByteBuffer.allocate(n * 2).order(ByteOrder.LITTLE_ENDIAN);
         for (int i = 0; i < n; i++) b.putShort(f[i]);
         out.write(b.array(), 0, n * 2);
@@ -194,7 +194,7 @@ final class HouseEar {
         }
     }
 
-    private static byte[] wav(byte[] pcm) {
+    static byte[] wav(byte[] pcm) {
         ByteBuffer h = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
         h.put("RIFF".getBytes(StandardCharsets.US_ASCII)).putInt(36 + pcm.length)
          .put("WAVE".getBytes(StandardCharsets.US_ASCII)).put("fmt ".getBytes(StandardCharsets.US_ASCII))
