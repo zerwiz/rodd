@@ -40,3 +40,4 @@ a herdr pane or errand, a terminal window, or Hermes (fresh, desktop, or a | RUL
 hermes-tell.sh speaks to the Hermes gateway's API. The listener and key are | RULES/53: describes the door's target, the adopted runtime's gateway (2026-11-20)
 read from Hermes's own state and env at call time and never printed; a | RULES/53: where the door reads the runtime's settings — a path, not a maker claim (2026-11-20)
 an interpreter by command line (the Hermes CLI) and refuses during a call. | RULES/53: how the door finds the runtime's CLI process — the target, not a maker claim (2026-11-20)
+nothing hides behind the cursor | RULES/53: the mail branch subject names the mail inbox `cursor` (a position in the list) — an ordinary word, not a maker claim (2026-12-17)

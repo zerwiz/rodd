@@ -721,7 +721,41 @@ def patch_main() -> None:
         s = s.replace("  client = c;\n",
                       "  if (client && client !== c) { const stray = client; client = null; void stray.close().catch(() => {}); }\n"
                       "  client = c;\n", 1)
+    # plan 433 (2026-12-24): sleep pauses the live conversation instead of pressing Stop
+    if "rodd: sleep-awake" not in s:
+        for old, new, name in (
+            ("let micMuted = false;\n",
+             "let micMuted = false;\nlet roddSleeping = false;   // rodd: sleep-awake — sleeping mutes the capture path, never ends the session\n",
+             "micMuted"),
+            ("function syncMicMuteState() {\n  const muted = micMuted || userAudioReplaying;",
+             "function syncMicMuteState() {\n  const muted = roddSleeping || micMuted || userAudioReplaying;",
+             "syncMicMuteState"),
+            ('import { roddWhy,',
+             'import { createSleepWake } from "./sleep.js";\nimport { roddWhy,',
+             "import"),
+        ):
+            if s.count(old) != 1:
+                raise SystemExit(f"patch-ui: main.js has {s.count(old)} of the sleep-awake anchor {name} — the face moved")
+            s = s.replace(old, new, 1)
+        anchor = "window.addEventListener('beforeunload', roddSessionEnd);\n"
+        if s.count(anchor) != 1:
+            raise SystemExit(f"patch-ui: main.js has {s.count(anchor)} of the sessions tail anchor — the face moved")
+        s = s.replace(anchor, anchor + SLEEP_WAKE_JS, 1)
     p.write_text(s)
+
+
+SLEEP_WAKE_JS = r"""
+// rodd: sleep-awake (plan 433) — sleep pauses the live conversation instead of pressing Stop, so "Hey Vár" wakes
+// the same session; the realtime client, microphone stream and conversation record stay open through the switch.
+const roddSleep = createSleepWake({
+  getClient: () => client,
+  getState: () => currentState,
+  setSleeping: (v) => { roddSleeping = !!v; syncMicMuteState(); micBtn.classList.toggle("muted", roddSleeping || micMuted); },
+  caption: (text, kind) => setCaption(text, kind || "muted"),
+  start: () => { void doStart().catch(handleStartError); },
+});
+window.__roddWake = roddSleep;
+"""
 
 
 NO_STALE_MARK = "# rodd: never a stale face"
@@ -917,7 +951,7 @@ def main() -> int:
     if not (UI / "index.html").is_file():
         print(f"patch-ui: no UI at {UI} — run setup.sh first", file=sys.stderr)
         return 2
-    for name in ("house.css", "ember.js", "why.js", "see.py", "keep.js", "wake.js", "sessions.js"):
+    for name in ("house.css", "ember.js", "why.js", "see.py", "keep.js", "wake.js", "sessions.js", "sleep.js"):
         shutil.copy2(HERE / name, UI / name)
     # the phone's Skydive door runs the shared core (plan 433); the desktop half gives it the road config
     shutil.copytree(HERE.parent / "skydive", UI / "skydive", dirs_exist_ok=True)
