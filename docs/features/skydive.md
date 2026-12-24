@@ -17,6 +17,14 @@ Off until you turn it on: say "watch my screen", or click the **Skydive** switch
 - "Scroll down" starts before you finish the sentence.
 - She does not click in her own window.
 
+## Showing another screen, workspace or window
+
+Ask her to switch and it happens at once — no spoken yes and no Skydive mode needed. `screen_show` with nothing
+named lists the screens, workspaces and windows; with `workspace` it switches the desk to that workspace number or
+name; with `monitor` it focuses a screen (a name from the list, or `next` / `prev`); with `window` it brings a window
+to the front by words from its app class or title. It reads the desk back after switching: if Hyprland refused or
+the change did not land, she says so. The Hyprland dialect is probed per act (Lua on 0.56+ Omarchy, classic before).
+
 ## Another machine
 
 "On <name>, what is open?" works on a machine you list in `skydive.json` (`"machines": {"name": {"ssh": "alias"}}`).
@@ -46,3 +54,4 @@ why — never the picture) in `~/.local/state/rodd/skydive.jsonl`.
 - 2026-12-15 — rodd rework seat. Opening entry for this page's change log. Fixed the line "One yes covers one request" to
   "one yes covers one step", because the code now spends a yes on the step it was asked about. Why: review of PR #15
   found one yes approving every later risky step. Source: PR #15 review.
+- 2026-12-24 — instant screen switching: `screen_show` switches workspace, screen or window and lists the desk; no yes, no Skydive mode. Why: Vár had no switch tool and `wmctrl` is not installed. Source: the Allfather's request through Rödd.

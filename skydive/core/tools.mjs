@@ -12,6 +12,13 @@ export const TOOL_DEFS = [
     parameters: { type: 'object', properties: {} } },
   { type: 'function', name: 'screen_stop', description: 'Stop at once and take every drawing off the screen ("stop", "clear that").',
     parameters: { type: 'object', properties: {} } },
+  { type: 'function', name: 'screen_show',
+    description: 'Show another screen, workspace or window at once: switch to a workspace number, focus another monitor, or bring a window to the front. With no arguments, list every screen, workspace and window. Instant — needs no yes and no Skydive mode.',
+    parameters: { type: 'object', properties: {
+      workspace: { type: 'string', description: 'the workspace number or name to show, e.g. "2"' },
+      monitor: { type: 'string', description: 'a screen name from the list, or next / prev' },
+      window: { type: 'string', description: 'words from the app class or title of the window to bring to the front' },
+    }, additionalProperties: false } },
 ];
 
 /** With other machines configured, the three screen tools take the machine to work on. */
@@ -30,6 +37,10 @@ export async function runTool(skydive, name, args = {}) {
     return { output: on ? 'Skydive mode is on: the screen can be looked at when asked.' : 'Skydive mode is off.' };
   }
   if (name === 'screen_stop') { await skydive.stop(); return { output: 'Stopped; the screen is clear.' }; }
+  if (name === 'screen_show') {
+    const r = await skydive.show({ workspace: args.workspace, monitor: args.monitor, window: args.window });
+    return { output: r.answer || 'Nothing changed.' };
+  }
   if (name === 'screen_do') {
     const r = await skydive.act(String(args.goal || ''));
     return { output: r.answer, ask: r.ask };
