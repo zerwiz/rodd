@@ -3,6 +3,13 @@
 # Part of Ymir's gate pack; seated by bin/gates/install-hooks.sh.
 root="$(git rev-parse --show-toplevel)"
 zero=0000000000000000000000000000000000000000
+refs="$(mktemp)"; trap 'rm -f "$refs"' EXIT
+cat >"$refs"
+# Plan 440 item 2: branch-guard judges the OUTBOUND diff in every repository the fleet pushes to:
+# the identity ward, a keystore/*.jks/keystore.properties asset, and the home's deny list.
+if [ -x "$root/bin/gates/guards/branch-guard.sh" ]; then
+  bash "$root/bin/gates/guards/branch-guard.sh" <"$refs" || exit 1
+fi
 while read -r _lref lsha rref rsha; do
   [ "$lsha" = "$zero" ] && continue                       # a deletion carries nothing to judge
   case "$rref" in refs/heads/main|refs/heads/master)
@@ -16,5 +23,5 @@ while read -r _lref lsha rref rsha; do
     base="$rsha"
   fi
   bash "$root/bin/gates/run-gates.sh" range "$base" "$lsha" || exit 1
-done
+done <"$refs"
 exit 0

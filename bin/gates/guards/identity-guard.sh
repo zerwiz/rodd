@@ -17,6 +17,7 @@
 #
 #   identity-guard.sh --staged            # the commit about to be made (author + committer)
 #   identity-guard.sh --base origin/main  # the commits a push adds
+#   identity-guard.sh --range <base> <head>  # the commits a range adds (branch-guard outbound)
 #   identity-guard.sh --check             # the current branch against its merge base
 #
 # ALLOWED ADDRESSES (a commit's own identity, never a person's mailbox):
@@ -53,6 +54,7 @@ while [ $# -gt 0 ]; do
     --staged) mode="--staged"; shift ;;
     --check)  mode="--check"; shift ;;
     --base)   base="${2-}"; mode="--base"; shift 2 || shift ;;
+    --range)  base="${2-}"; head="${3-}"; mode="--range"; shift 3 || shift ;;
     *) printf 'error: unknown flag %s\nhelp: identity-guard.sh [--staged|--base <ref>|--check]\n' "$1" >&2; exit 2 ;;
   esac
 done
@@ -90,6 +92,11 @@ $(git config --get committer.email 2>/dev/null || true)"
     [ -n "$base" ] || { printf 'error: --base needs a ref\n' >&2; exit 2; }
     addrs="$(git log --format='%ae%n%ce' "$base"..HEAD 2>/dev/null)"
     scope="the commits this push adds ($base..HEAD)"
+    ;;
+  --range)
+    [ -n "$base" ] && [ -n "$head" ] || { printf 'error: --range needs <base> <head>\n' >&2; exit 2; }
+    addrs="$(git log --format='%ae%n%ce' "$base".."$head" 2>/dev/null)"
+    scope="the commits this push adds ($base..$head)"
     ;;
   *)
     # ON A PULL REQUEST, CHECKOUT IS THE SYNTHETIC MERGE COMMIT, and GitHub authors it with the

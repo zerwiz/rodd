@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { run } from './exec.mjs';
-import { focusedMonitor, hitsWindow, popupBoxes, visibleWindows } from './hypr.mjs';
+import { cleanWorkspace, deskSummary, focusDispatch, focusedMonitor, hitsWindow, pickWindow, popupBoxes, visibleWindows } from './hypr.mjs';
 import { blankArgs, scrubFrame } from './ocr.mjs';
 import { createOverlay } from './overlay.mjs';
 import { createInput } from './input.mjs';
@@ -50,6 +50,30 @@ export function createDesktopPlatform({ pin, ymirHome, stateDir, config, exec = 
     return exec('magick', ['-', '-fill', 'black', ...blankArgs(boxes), 'jpeg:-'], { input: bytes, signal });
   }
 
+  // One Hyprland focus act in the dialect this desk speaks: Lua (0.56+, Omarchy) first, classic second.
+  async function dispatch(target) {
+    const d = focusDispatch(target);
+    const answers = [];
+    for (const expr of [d.lua, d.classic]) {
+      try {
+        const out = String(await exec('hyprctl', ['dispatch', expr], { timeout: 3000 })).trim();
+        if (/^ok\b/i.test(out)) return true;
+        answers.push(out || 'refused');
+      } catch (err) { answers.push(String(err.message || err)); }
+    }
+    throw new Error(answers.filter(Boolean).join(' / ').slice(0, 160) || 'Hyprland refused');
+  }
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function until(read, ok, tries = 12) {
+    for (let i = 0; i < tries; i++) {
+      const v = await read();
+      if (ok(v)) return v;
+      if (i + 1 < tries) await sleep(30);
+    }
+    return null;
+  }
+
   // her own window holds the yes button: a hand that could press it would confirm itself
   async function onOwnWindow(action, screen) {
     const x = (action.x / 1000) * screen.width, y = (action.y / 1000) * screen.height;
@@ -88,6 +112,57 @@ export function createDesktopPlatform({ pin, ymirHome, stateDir, config, exec = 
       await hands.perform(action, screen, signal);
     },
     clear: () => layer.clear(),
+    /** Show another screen, workspace or window at once — no Skydive mode, no yes. Nothing named lists the desk. */
+    async show({ workspace, monitor: mon, window: win } = {}) {
+      const has = (v) => v !== undefined && v !== null && String(v).trim() !== '';
+      const asked = [has(workspace) && 'workspace', has(mon) && 'monitor', has(win) && 'window'].filter(Boolean);
+      if (asked.length > 1) return { ok: false, refused: 'usage', why: asked.join('+'), answer: 'Give one thing to show: a workspace, a monitor or a window.' };
+      const [monitors, workspaces, clients] = await Promise.all([hypr('monitors'), hypr('workspaces'), hypr('clients')]);
+      if (!asked.length) return { ok: true, where: 'list', why: 'list', answer: deskSummary(monitors, workspaces, clients) };
+      if (asked[0] === 'workspace') {
+        const id = cleanWorkspace(workspace);
+        if (!id) return { ok: false, refused: 'not-found', why: String(workspace), answer: `'${String(workspace).slice(0, 40)}' is not a workspace number or name. ${deskSummary(monitors, workspaces, clients)}` };
+        try { await dispatch({ workspace: id }); }
+        catch (err) { return { ok: false, refused: 'failed', why: `workspace ${id}`, answer: `Hyprland did not switch to workspace ${id}: ${err.message}` }; }
+        const aw = await until(() => hypr('activeworkspace').catch(() => null), (v) => v && (String(v.id) === id || String(v.name) === id));
+        if (!aw) return { ok: false, refused: 'failed', why: `workspace ${id}`, answer: `Hyprland did not land on workspace ${id}.` };
+        const front = (await hypr('activewindow').catch(() => null)) || {};
+        const at = [front.class, front.title].filter(Boolean).join(' — ');
+        return { ok: true, where: `workspace ${id}`, why: `workspace ${id}`, answer: `Now on workspace ${id}${at ? ` — ${at}` : ''}.` };
+      }
+      if (asked[0] === 'monitor') {
+        const q = String(mon).trim();
+        const ql = q.toLowerCase();
+        let target = null;
+        if (/^(next|prev|previous)$/i.test(ql)) {
+          if (monitors.length <= 1) return { ok: false, refused: 'one-screen', why: q, answer: `There is only one screen (${monitors[0]?.name || 'unknown'}) — nothing to switch to.` };
+          const i = Math.max(0, monitors.findIndex((m) => m.focused));
+          const step = /^(prev|previous)$/i.test(ql) ? -1 : 1;
+          target = monitors[(i + step + monitors.length) % monitors.length];
+        } else if (/^\d+$/.test(q)) {
+          target = monitors[Number(q) - 1] || null;
+        } else {
+          target = monitors.find((m) => String(m.name).toLowerCase() === ql) || null;
+        }
+        if (!target) return { ok: false, refused: 'not-found', why: q, answer: `No screen named '${q.slice(0, 40)}'. Screens: ${monitors.map((m) => `${m.name}${m.focused ? ' (focused)' : ''}`).join(', ')}.` };
+        try { await dispatch({ monitor: target.name }); }
+        catch (err) { return { ok: false, refused: 'failed', why: `screen ${target.name}`, answer: `Hyprland did not switch to the screen ${target.name}: ${err.message}` }; }
+        const landed = await until(() => hypr('monitors').catch(() => null), (ms) => (ms || []).some((m) => m.focused && m.name === target.name));
+        if (!landed) return { ok: false, refused: 'failed', why: `screen ${target.name}`, answer: `Hyprland did not land on the screen ${target.name}.` };
+        return { ok: true, where: `screen ${target.name}`, why: `screen ${target.name}`, answer: `Now on the screen ${target.name}.` };
+      }
+      const client = pickWindow(clients, win);
+      if (!client) {
+        const open = clients.filter((c) => c.mapped !== false).slice(0, 8).map((c) => [c.class, c.title].filter(Boolean).join(' — '));
+        return { ok: false, refused: 'not-found', why: String(win), answer: `No window matches '${String(win).slice(0, 40)}'. ${open.length ? `Windows: ${open.join('; ')}.` : 'No windows are open.'}` };
+      }
+      const label = [client.class, client.title].filter(Boolean).join(' — ');
+      try { await dispatch({ address: client.address }); }
+      catch (err) { return { ok: false, refused: 'failed', why: String(win), answer: `Hyprland did not focus '${label}': ${err.message}` }; }
+      const landed = await until(() => hypr('activewindow').catch(() => null), (v) => v && String(v.address).toLowerCase() === String(client.address).toLowerCase());
+      if (!landed) return { ok: false, refused: 'failed', why: String(win), answer: `Focus did not land on '${label}'.` };
+      return { ok: true, where: `window ${client.class || ''}`, why: String(win), answer: `Now on '${label}'${client.workspace?.id ? ` (workspace ${client.workspace.id})` : ''}.` };
+    },
     async mode(on) {
       // while the mode is on, apps are asked to publish their accessibility tree, so a focused password field can be
       // seen at all; the setting is put back as it was when the mode goes off

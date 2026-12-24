@@ -28,3 +28,11 @@ export function next(state, event) {
   if (event === 'wake') return 'awake';
   return state;
 }
+
+/** Reconcile the wake state with the page's real session: a live, unpaused conversation is awake, anything else
+ *  (an orb start, a manual stop, a teardown) is asleep. Off is the listener's own state and stays off. */
+export function fromPage(state, page) {
+  if (state === 'off') return 'off';
+  if (!page) return state;
+  return page.live && !page.paused ? 'awake' : 'asleep';
+}

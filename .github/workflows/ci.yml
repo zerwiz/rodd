@@ -15,4 +15,7 @@ jobs:
       - run: test "$(bash setup.sh --check)" = present
       - run: node smoke/keep.test.mjs
       - run: bash smoke/test_keep_patch.sh
+      - run: bash smoke/test_sleep_patch.sh
+      - run: bash smoke/test_skydive_dock.sh
+      - run: bash smoke/test_no_engine_line.sh
       - run: bash tests/no-nanna.sh

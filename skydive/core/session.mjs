@@ -7,6 +7,7 @@
 //   platform.log?(entry)                   one line per act: what, where, why — never the picture
 //   platform.perform?(action, frame, signal) / userMoved?()   acting; a platform without them only looks and points
 //   platform.startAct?()                   called once when an errand begins
+//   platform.show?({workspace, monitor, window})   show another screen/workspace/window at once; none names → list
 import { checkWalls } from './walls.mjs';
 import { ask } from './model.mjs';
 import { runErrand } from './act.mjs';
@@ -165,6 +166,21 @@ export class Skydive {
     await this.platform.startAct?.();
     await this.platform.perform({ do: 'scroll', x: 500, y: 500, dy: up ? -5 : 5 }, null);
     this.log({ what: 'did scroll', where: guard.context.active?.app || '', why: scroll[0] });
+  }
+
+  /** Show another screen, workspace or window at once — no mode, no yes. Nothing named lists the desk. */
+  async show(args = {}) {
+    if (!this.platform.show) return { ok: false, refused: 'no-desk', answer: 'I cannot switch screens on this desk.' };
+    const target = [args.workspace, args.monitor, args.window]
+      .filter((v) => v !== undefined && v !== null && String(v).trim() !== '').join(', ') || 'list';
+    try {
+      const r = await this.platform.show(args);
+      this.log({ what: 'show', where: r.where || '', why: r.why || target });
+      return r;
+    } catch (err) {
+      this.log({ what: 'show', where: '', why: `${target}: ${err.message}`.slice(0, 160) });
+      return { ok: false, refused: 'failed', answer: `I could not switch: ${err.message}` };
+    }
   }
 
   /** Look at the screen and answer; with `point`, draw on what was asked for. */
