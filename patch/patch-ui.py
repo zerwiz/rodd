@@ -188,8 +188,9 @@ HIDE_CAM = """  <!-- rodd: hide the camera — a button on the preview hides it,
   <button id="rodd-cam-hide" type="button" class="rodd-cam-btn" title="Hide the camera preview" aria-label="Hide the camera preview">Hide</button>
   <button id="rodd-cam-show" type="button" class="rodd-cam-btn" title="Show the camera preview" aria-label="Show the camera preview">Show camera</button>
   <style>
-    .rodd-cam-btn { position: fixed; z-index: 2147483000; display: none; font: 500 12px/1 var(--font, system-ui); padding: 6px 10px;
+    .rodd-cam-btn { display: none; font: 500 12px/1 var(--font, system-ui); padding: 6px 10px;
       border-radius: 999px; border: 1px solid rgba(201,151,63,.45); background: rgba(14,12,9,.82); color: #e8dcc4; cursor: pointer; }
+    #rodd-cam-hide { position: fixed; z-index: 2147483000; }
     .rodd-cam-btn:hover { border-color: #c9973f; }
     body.cam-on:not(.rodd-cam-hidden) #rodd-cam-hide { display: block; }
     body.cam-on.rodd-cam-hidden #rodd-cam-show { display: block; }
@@ -199,15 +200,13 @@ HIDE_CAM = """  <!-- rodd: hide the camera — a button on the preview hides it,
   (function () {
     var KEY = "rodd.camHidden";
     var hide = document.getElementById("rodd-cam-hide"), show = document.getElementById("rodd-cam-show");
-    var pip = document.getElementById("cam-pip"), last = null;
+    var pip = document.getElementById("cam-pip");
     function set(h) { document.body.classList.toggle("rodd-cam-hidden", h); try { localStorage.setItem(KEY, h ? "1" : "0"); } catch (e) {} place(); }
     function place() {
-      // the Hide button sits on the preview's top corner; the Show chip where the preview was
+      // the Hide button sits on the preview's top-right corner; the Show chip lives in the bottom-left dock
       var r = pip && pip.getBoundingClientRect();
-      if (r && r.height) last = r; else r = last;   // a hidden preview has no box: use where it last was
       var top = r && r.height ? r.top + 6 : 72, right = r && r.width ? (innerWidth - r.right) + 6 : 16;
       hide.style.top = top + "px"; hide.style.right = right + "px";
-      show.style.top = (r && r.height ? r.bottom - 34 : 72) + "px"; show.style.right = (r && r.width ? innerWidth - r.left - 120 : 16) + "px";
     }
     hide.addEventListener("click", function () { set(true); });
     show.addEventListener("click", function () { set(false); });
@@ -524,29 +523,67 @@ SKYDIVE_RUN = (
     '  }\n'
 )
 
-SKYDIVE_HTML = """  <!-- rodd: skydive switch — the mode's state is always in sight while the screen can be looked at -->
-  <span id="rodd-skydive-ask" hidden><button type="button" data-yes="1">Yes, do that step</button><button type="button" data-yes="0">No, stop</button></span>
-  <button id="rodd-skydive" type="button" hidden aria-pressed="false" title="Let Vár look at your screen, point, and act when you ask (Escape stops)">Skydive: off</button>
+SKYDIVE_HTML = """  <!-- rodd: skydive switch — the mode's state is always in sight while the screen can be looked at;
+       every bottom-left control shares one dock and the wake badge takes its own right-hand slot,
+       so the switch, the ask buttons, the camera chip and the wake badge never overlap -->
+  <div id="rodd-bottom-bar">
+    <div id="rodd-bottom-dock">
+      <span id="rodd-skydive-ask" hidden><button type="button" data-yes="1">Yes, do that step</button><button type="button" data-yes="0">No, stop</button></span>
+      <div id="rodd-bottom-row">
+        <button id="rodd-skydive" type="button" hidden aria-pressed="false" title="Let Vár look at your screen, point, and act when you ask (Escape stops)">Skydive: off</button>
+      </div>
+    </div>
+    <div id="rodd-bottom-right"></div>
+  </div>
   <style>
-    #rodd-skydive { position: fixed; left: 14px; bottom: 14px; z-index: 2147483000; font: 600 12px/1 var(--font, system-ui);
+    #rodd-bottom-bar { position: fixed; left: 14px; right: 14px; bottom: 14px; z-index: 2147483000; display: flex;
+      flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px; pointer-events: none; }
+    #rodd-bottom-bar > * { pointer-events: auto; }
+    #rodd-bottom-dock { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+    #rodd-bottom-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    #rodd-bottom-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+    #rodd-skydive { font: 600 12px/1 var(--font, system-ui);
       padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(201,151,63,.45); background: rgba(14,12,9,.85); color: #e8dcc4; cursor: pointer; }
     #rodd-skydive[aria-pressed="true"] { background: #c9973f; color: #0e0c09; }
-    #rodd-skydive-ask { position: fixed; left: 14px; bottom: 52px; z-index: 2147483000; display: flex; gap: 8px; }
+    #rodd-skydive-ask { display: flex; gap: 8px; }
     #rodd-skydive-ask[hidden] { display: none; }
     #rodd-skydive-ask button { font: 600 13px/1 var(--font, system-ui); padding: 9px 14px; border-radius: 999px; border: 1px solid #c9973f; background: #0e0c09; color: #e8dcc4; cursor: pointer; }
+    /* the camera self-view sits above the whole bottom bar instead of behind its buttons */
+    body.rodd-skydive-available .cam-pip { bottom: calc(14px + var(--rodd-bar-h, 30px) + 12px); }
   </style>
   <script>
   (function () {
+    var bar = document.getElementById("rodd-bottom-bar");
+    var dockRow = document.getElementById("rodd-bottom-row"), camShow = document.getElementById("rodd-cam-show");
+    var right = document.getElementById("rodd-bottom-right");
+    if (dockRow && camShow && camShow.parentElement !== dockRow) dockRow.appendChild(camShow);
+    function seatWake() {
+      var w = document.getElementById("rodd-wake");
+      if (w && right && w.parentElement !== right) {
+        w.style.position = "static"; w.style.right = "auto"; w.style.bottom = "auto";
+        right.appendChild(w);
+      }
+    }
+    function measure() {
+      var h = bar ? Math.ceil(bar.getBoundingClientRect().height) : 0;
+      document.body.style.setProperty("--rodd-bar-h", h + "px");
+    }
+    seatWake();
+    new MutationObserver(seatWake).observe(document.body, { childList: true });
+    if (bar && window.ResizeObserver) new ResizeObserver(measure).observe(bar);
+    addEventListener("resize", measure);
     var api = window.roddSkydive, b = document.getElementById("rodd-skydive");
-    if (!api || !b) return;
+    if (!api || !b) { measure(); return; }
+    var ask = document.getElementById("rodd-skydive-ask");
     function paint(s) {
       b.hidden = !s.available;
+      ask.hidden = !(s.available && s.asking);
+      document.body.classList.toggle("rodd-skydive-available", !!s.available);
+      document.body.classList.toggle("rodd-skydive-asking", !!(s.available && s.asking));
       b.setAttribute("aria-pressed", s.on ? "true" : "false");
       b.textContent = s.on ? (s.busy ? "Skydive: looking…" : "Skydive: watching — click to stop") : "Skydive: off — click to watch";
+      requestAnimationFrame(measure);
     }
-    var ask = document.getElementById("rodd-skydive-ask");
-    var paintMode = paint;
-    paint = function (s) { paintMode(s); ask.hidden = !s.asking; };
     ask.addEventListener("click", function (e) { if (e.target.dataset.yes) api.answer(e.target.dataset.yes === "1"); });
     api.onState(paint);
     api.state().then(paint);
@@ -762,20 +799,9 @@ def patch_server() -> None:
     p.write_text(s)
 
 
-# plan 423: the voice gate tells the window which engine answers ({"type": "ymir.engine"}); say it under the caption
-ENGINE_LINE = """      case "ymir.engine": {
-        let line = document.getElementById("rodd-engine");
-        if (!line) {
-          line = document.createElement("p");
-          line.id = "rodd-engine";
-          line.className = "circle-subcaption";
-          document.getElementById("circle-caption")?.insertAdjacentElement("afterend", line);
-        }
-        line.textContent = event.engine === "card" ? "Answering from the graphics card" : "Answering from the CPU, slower";
-        line.title = event.why || "";
-        break;
-      }
-"""
+# 2026-12-24: the engine-status line is gone at the Allfather's word — the window no longer says which engine
+# answers. patch_client() also strips the old case from a face dressed before this.
+ENGINE_CASE = '      case "ymir.engine": {'
 
 
 SESSIONS_JS = r"""// rodd: sessions — one press of the orb is one session, kept in the home AS IT GOES (plan 451 part 5)
@@ -843,9 +869,12 @@ window.addEventListener('beforeunload', roddSessionEnd);
 def patch_client() -> None:
     p = UI / "s2s-realtime-client.js"
     s = p.read_text()
-    anchor = '      case "speech_to_speech.output_audio.visemes": {'
-    if "ymir.engine" not in s and anchor in s:
-        p.write_text(s.replace(anchor, ENGINE_LINE + anchor, 1))
+    start = s.find(ENGINE_CASE)
+    if start != -1:
+        end = s.find("\n      }\n", start)
+        if end != -1:
+            s = s[:start] + s[end + len("\n      }\n"):]
+            p.write_text(s)
 
 
 KEEP_MARK = "rodd: keep every box"
