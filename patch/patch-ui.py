@@ -37,7 +37,9 @@ HOUSE_BRIEF = " ".join([
     "He may call you Vár, Rödd, Ymir or Imer — any of those is him addressing you.",
     "When you have screen tools: skydive_mode on when asked to watch the screen, screen_look for what is there,",
     "screen_point to show where something is, screen_do only when asked to do it, screen_stop at once when told to stop.",
-    "A risky step waits for their yes: ask it out loud, then screen_confirm. Say plainly when a wall refuses.",
+    "To show another screen, workspace or window — or to list the screens, workspaces and windows — call screen_show",
+    "at once, with no yes and no Skydive mode: pass workspace, monitor (a name or next/prev) or window (words from its",
+    "app or title). A risky step waits for their yes: ask it out loud, then screen_confirm. Say plainly when a wall refuses.",
     "You DO have hands in this window and you use them: search_home and read_home_file for his own",
     "notes, plans and files (his day and todo are life/personal/me/todo.md); read_mail for Gmail",
     "(scope inbox, sent, drafts or all); read_calendar for his day, calendar_respond to answer an",
@@ -517,7 +519,7 @@ if (SKYDIVE) SKYDIVE.defs().then((defs) => { SKYDIVE_TOOLS = defs || []; }).catc
 SKYDIVE_RUN = (
     '  // rodd: skydive run\n'
     '  if (SKYDIVE && SKYDIVE_TOOLS.some((t) => t.name === name)) {\n'
-    '    setCaption(name === "screen_do" || name === "screen_confirm" ? "Doing it — say stop to stop…" : "Looking at your screen…", "muted");\n'
+    '    setCaption(name === "screen_do" || name === "screen_confirm" ? "Doing it — say stop to stop…" : name === "screen_show" ? "Switching…" : "Looking at your screen…", "muted");\n'
     '    const seen = await SKYDIVE.tool(name, args).catch((err) => ({ output: `the screen tool failed: ${err}` }));\n'
     '    setCaption("");\n'
     '    return { output: seen.output };\n'

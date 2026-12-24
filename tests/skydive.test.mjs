@@ -15,7 +15,7 @@ import { checkWalls, judgeText } from '../skydive/core/walls.mjs';
 import { ask } from '../skydive/core/model.mjs';
 import { Skydive } from '../skydive/core/session.mjs';
 import { runTool, TOOL_DEFS } from '../skydive/core/tools.mjs';
-import { focusedMonitor, hitsWindow, popupBoxes, visibleWindows } from '../skydive/desktop/hypr.mjs';
+import { cleanWorkspace, deskSummary, focusDispatch, focusedMonitor, hitsWindow, pickWindow, popupBoxes, visibleWindows } from '../skydive/desktop/hypr.mjs';
 import { createOverlay, overlayPayload } from '../skydive/desktop/overlay.mjs';
 import { createDesktopPlatform } from '../skydive/desktop/platform.mjs';
 import { parseTsv, scrubFrame } from '../skydive/desktop/ocr.mjs';
@@ -141,7 +141,7 @@ test('stop ends a look in flight within a second and draws nothing', async () =>
 });
 
 test('the tools', () => {
-  assert.deepEqual(TOOL_DEFS.map((t) => t.name), ['skydive_mode', 'screen_look', 'screen_point', 'screen_do', 'screen_confirm', 'screen_stop']);
+  assert.deepEqual(TOOL_DEFS.map((t) => t.name), ['skydive_mode', 'screen_look', 'screen_point', 'screen_do', 'screen_confirm', 'screen_stop', 'screen_show']);
 });
 
 const MONITORS = [{ name: 'A', focused: false, width: 100, height: 100, scale: 1, activeWorkspace: { id: 9 } },
@@ -418,6 +418,106 @@ test('the accessibility switch is put back as it was', async () => {
     await p.mode(true); await p.mode(false);
     assert.deepEqual(done, sets);
   }
+});
+
+
+test('the desk chooses and spells: workspace names, windows by class or title, and both dialects', () => {
+  assert.deepEqual(['2', ' 7 ', 'code', '0', 'special:x', 'a"b', ''].map(cleanWorkspace), ['2', '7', 'code', '', '', '', '']);
+  const clients = [
+    { class: 'dev.zed.Zed', title: 'notes', mapped: true, address: '0x1', focusHistoryID: 3 },
+    { class: 'firefox', title: 'Zed docs — Mozilla Firefox', mapped: true, address: '0x2', focusHistoryID: 0 },
+    { class: 'org.telegram.desktop', title: 'Messages', mapped: true, address: '0x3', focusHistoryID: 1 },
+  ];
+  assert.equal(pickWindow(clients, 'zed').address, '0x1');           // exact class beats a title match
+  assert.equal(pickWindow(clients, 'mozilla').address, '0x2');       // title match
+  assert.equal(pickWindow(clients, 'nowhere'), null);
+  assert.equal(pickWindow(clients, ''), null);
+  const monitors = [{ name: 'A', focused: true, activeWorkspace: { id: 4 } }, { name: 'B', focused: false, activeWorkspace: { id: 7 } }];
+  const summary = deskSummary(monitors, [{ id: 4, monitor: 'A', windows: 1 }, { id: 7, monitor: 'B', windows: 1 }], clients);
+  assert.match(summary, /Screens: A \(focused\) — workspace 4; B — workspace 7\./);
+  assert.match(summary, /Workspaces: 4; 7\./);
+  assert.deepEqual(focusDispatch({ workspace: '2' }), { lua: 'hl.dsp.focus({ workspace = "2" })', classic: 'workspace 2' });
+  assert.deepEqual(focusDispatch({ monitor: 'eDP-1' }), { lua: 'hl.dsp.focus({ monitor = "eDP-1" })', classic: 'focusmonitor eDP-1' });
+  assert.deepEqual(focusDispatch({ address: '0xabc' }), { lua: 'hl.dsp.focus({ window = "address:0xabc" })', classic: 'focuswindow address:0xabc' });
+});
+
+function desk(opts = {}) {
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), 'sky-desk-'));
+  const s = { activeWs: 4, activeAddr: '0xaaa', focusedMon: 'A', calls: [] };
+  const mc = () => [{ name: 'A', focused: s.focusedMon === 'A', width: 1920, height: 1080, scale: 1, activeWorkspace: { id: s.activeWs } },
+    ...(opts.oneScreen ? [] : [{ name: 'B', focused: s.focusedMon === 'B', width: 1280, height: 720, scale: 1, activeWorkspace: { id: 7 } }])];
+  const clients = [
+    { address: '0xaaa', class: 'org.telegram.desktop', title: 'Messages', mapped: true, workspace: { id: 4 }, focusHistoryID: 1 },
+    { address: '0xbbb', class: 'dev.zed.Zed', title: 'Rödd notes', mapped: true, workspace: { id: 1 }, focusHistoryID: 0 },
+  ];
+  const exec = async (cmd, args) => {
+    s.calls.push([cmd, ...args]);
+    if (cmd !== 'hyprctl') return Buffer.from('');
+    if (args[0] === '-j') {
+      if (args[1] === 'monitors') return Buffer.from(JSON.stringify(mc()));
+      if (args[1] === 'workspaces') return Buffer.from(JSON.stringify([{ id: 1, monitor: 'A', windows: 1 }, { id: 4, monitor: 'A', windows: 1 }, { id: 7, monitor: 'B', windows: 1 }]));
+      if (args[1] === 'clients') return Buffer.from(JSON.stringify(clients));
+      if (args[1] === 'activeworkspace') return Buffer.from(JSON.stringify({ id: s.activeWs, name: String(s.activeWs) }));
+      if (args[1] === 'activewindow') return Buffer.from(JSON.stringify(clients.find((c) => c.address === s.activeAddr) || {}));
+    }
+    if (args[0] === 'dispatch') {
+      const d = args[1];
+      if (opts.refuse) return Buffer.from('error: refused');
+      if (opts.luaRefuses && d.startsWith('hl.dsp')) return Buffer.from('error: classic only');
+      const w = d.match(/workspace = "([^"]+)"/), m = d.match(/monitor = "([^"]+)"/), win = d.match(/address:(0x[0-9a-f]+)/);
+      const cw = d.match(/^workspace (.+)$/), cm = d.match(/^focusmonitor (.+)$/), cwi = d.match(/^focuswindow address:(0x[0-9a-f]+)$/);
+      if (w) s.activeWs = Number(w[1]);
+      else if (m) s.focusedMon = m[1];
+      else if (win) s.activeAddr = win[1];
+      else if (cw) s.activeWs = Number(cw[1]);
+      else if (cm) s.focusedMon = cm[1];
+      else if (cwi) s.activeAddr = cwi[1];
+      else return Buffer.from('error: unknown');
+      return Buffer.from('ok');
+    }
+    return Buffer.from('');
+  };
+  const layer = { draw: async () => {}, clear: async () => {}, close() {} };
+  const input = { begin() {}, userMoved: async () => false, perform: async () => {}, close() {} };
+  const p = createDesktopPlatform({ pin: '/pin', ymirHome: state, stateDir: state, config: {}, exec, overlay: layer, input });
+  return { p, s, state };
+}
+
+test('screen_show lists the desk and shows another workspace, screen or window at once — no mode, no yes', async () => {
+  const { p, s, state } = desk();
+  const skydive = new Skydive({ platform: p, roads: [], minGapMs: 0 });
+  assert.equal(skydive.on, false);
+  const listed = await runTool(skydive, 'screen_show', {});
+  assert.match(listed.output, /Screens: A \(focused\) — workspace 4; B — workspace 7\./);
+  assert.match(listed.output, /dev\.zed\.Zed — Rödd notes/);
+  assert.equal((await runTool(skydive, 'screen_show', { workspace: '2' })).output, 'Now on workspace 2 — org.telegram.desktop — Messages.');
+  assert.equal(s.activeWs, 2);
+  assert.ok(s.calls.some((c) => c[1] === 'dispatch' && c[2] === 'hl.dsp.focus({ workspace = "2" })'));
+  assert.equal((await runTool(skydive, 'screen_show', { monitor: 'next' })).output, 'Now on the screen B.');
+  assert.equal(s.focusedMon, 'B');
+  assert.equal((await runTool(skydive, 'screen_show', { window: 'zed' })).output, "Now on 'dev.zed.Zed — Rödd notes' (workspace 1).");
+  assert.equal(s.activeAddr, '0xbbb');
+  assert.match((await runTool(skydive, 'screen_show', { window: 'nowhere' })).output, /No window matches 'nowhere'\. Windows:/);
+  assert.match((await runTool(skydive, 'screen_show', { monitor: 'HDMI-9' })).output, /No screen named 'HDMI-9'\. Screens: A, B \(focused\)\./);
+  assert.match(fs.readFileSync(path.join(state, 'skydive.jsonl'), 'utf8'), /"what":"show"/);
+  fs.rmSync(state, { recursive: true, force: true });
+});
+
+test('screen_show: a classic desk gets the classic spelling; a refusal says nothing changed; one screen refuses next', async () => {
+  const classic = desk({ luaRefuses: true });
+  assert.equal((await classic.p.show({ workspace: '1' })).ok, true);
+  assert.ok(classic.s.calls.some((c) => c[1] === 'dispatch' && c[2] === 'workspace 1'));
+  fs.rmSync(classic.state, { recursive: true, force: true });
+  const refused = desk({ refuse: true });
+  const r = await refused.p.show({ workspace: '3' });
+  assert.equal(r.ok, false);
+  assert.match(r.answer, /did not switch to workspace 3/);
+  fs.rmSync(refused.state, { recursive: true, force: true });
+  const single = desk({ oneScreen: true });
+  const one = await single.p.show({ monitor: 'next' });
+  assert.equal(one.ok, false);
+  assert.match(one.answer, /only one screen \(A\)/);
+  fs.rmSync(single.state, { recursive: true, force: true });
 });
 
 test('the wake config carries an optional microphone to hear, and refuses a target that is not a plain node name', () => {
